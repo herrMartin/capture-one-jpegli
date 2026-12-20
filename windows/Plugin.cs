@@ -19,13 +19,13 @@ public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
     }
     public PluginActionOpenWithResult StartOpenWithTask(FileHandlingPluginTask task,ReportProgress progress) {
         if(task.PluginAction.Identifier!=ActionId)throw new PluginException("JPEGli: unbekannte Aktion.");
-        int q=Jpegli.Quality;
+        var o=Options.Load();
         var errors=new ConcurrentQueue<string>();
         var paths=task.Files.ToArray();
-        Jpegli.Log("Start Q"+q+"  "+paths.Length+" TIFF");
+        Jpegli.Log("Start "+o.Formats+"  "+paths.Length+" TIFF");
         int count=0; object sync=new object();
         Parallel.ForEach(paths,new ParallelOptions{MaxDegreeOfParallelism=Jpegli.Workers},p=>{
-            try {Jpegli.Export(p,q,true);}
+            try {Jpegli.ProcessFile(p,o,null,"",false,true,true);}
             catch(Exception e){Jpegli.Log("FEHLER "+p+"  "+e.ToString());errors.Enqueue(Path.GetFileName(p)+" – "+e.Message);}
             lock(sync){count++;if(progress!=null)try{progress(count,paths.Length,"JPEGli  "+count+" / "+paths.Length);}catch{}}
         });
@@ -34,8 +34,8 @@ public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
     }
     public IEnumerable<ElementsGroup> GetSettings() {
         return new[]{new ElementsGroup("options","JPEGli Export",new Element[]{
-            new TextItem("quality","Qualität (1 bis 100)"){Value=Jpegli.Quality.ToString(),InformativeText="90 ist der Startwert. Kleinere Werte ergeben meist kleinere Dateien."},
-            new ButtonItem("open","Qualitätsregler und Protokoll öffnen")
+            new TextItem("quality","JPG-Qualität (1 bis 100)"){Value=Jpegli.Quality.ToString(),InformativeText="90 ist der Startwert. Kleinere Werte ergeben meist kleinere Dateien."},
+            new ButtonItem("open","JPG, WebP und Bildgröße einstellen")
         })};
     }
     public bool UpdateSettings(string id,object value) {

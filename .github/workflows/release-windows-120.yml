@@ -1,0 +1,45 @@
+name: Publish tested Windows 1.2.0 beta
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-windows-120.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'herrMartin/capture-one-jpegli'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: windows-v1.2.0-beta.1
+      FILE: JPEGli-Setup-Windows-1.2.0.exe
+      SHA256: ca82d09a177f38adf8f176af729d6065bf2e192c08094161f3cb129f41c141cd
+    steps:
+      - name: Fetch and verify the locally tested installer
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/050aef262fad58d26cf28104265a7e6ac718be51" -H "Accept: application/vnd.github.raw+json" > "$FILE"
+          echo "$SHA256  $FILE" | sha256sum --check
+      - name: Publish Windows prerelease and validate download
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'END'
+          ## JPEGli für Windows x64
+
+          **JPEGli-Setup-Windows-1.2.0.exe** unter Assets herunterladen. Vor dem Update JPEGli und Capture One schließen. Wähle „Nur App“ oder „App + Capture One“. Die Beta ist unsigniert.
+
+          - **Explorer** · Bilder markieren, Rechtsklick → Weitere Optionen anzeigen → Mit JPEGli exportieren. Die App zeigt die Anzahl an. Erst die große Schaltfläche startet den Export.
+          - **JPG und WebP** · Beide Formate gemeinsam oder einzeln mit getrennten Qualitätsreglern. WebP kann auch verlustfrei komprimieren.
+          - **Größe ändern** · Breite oder Höhe in Pixeln vorgeben. Lanczos-3 erhält die Proportionen und skaliert nur einmal für beide Ausgaben.
+          - **PNG und WebP** · Transparenz bleibt bei WebP erhalten. JPG verwendet einen weißen Hintergrund.
+          - **Dialog** · Fenstergröße anpassbar, Versionsanzeige und Link zum Projekt.
+
+          „Einstellungen speichern“ übernimmt Formate, Qualität und Bildgröße auch für Capture One. **Capture One erstellt weiterhin zuerst ein temporäres TIFF.** Nach vollständiger Prüfung aller Ausgaben wird dieses TIFF entfernt. Bitte zuerst mit Kopien testen.
+          END
+          gh release create "$TAG" "$FILE" --target "$GITHUB_SHA" --prerelease --latest=false --title 'JPEGli für Windows x64 · 1.2.0 Beta 1' --notes-file notes.md
+          gh release download "$TAG" --pattern "$FILE" --dir verify
+          echo "$SHA256  verify/$FILE" | sha256sum --check
+          gh release view "$TAG" --json url,assets --jq '.url, .assets[].url'
+

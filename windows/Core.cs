@@ -106,7 +106,7 @@ internal static class Jpegli {
             string end="{ready"+id+"}", status="JPEGli"+id+"=";
             using(var t=new Timer(delegate {try{if(!p.HasExited)p.Kill();}catch{}},null,120000,Timeout.Infinite)){
                 Write("-charset\nfilename=UTF8\n-overwrite_original\n-TagsFromFile\n"+source+
-                    "\n-all:all\n-ICC_Profile\n-XMP\n-IPTC\n-EXIF:ExifImageWidth<ImageWidth\n-EXIF:ExifImageHeight<ImageHeight\n"+
+                    "\n-all:all\n-ICC_Profile\n-XMP\n-IPTC\n-TagsFromFile\n@\n-EXIF:ExifImageWidth<ImageWidth\n-EXIF:ExifImageHeight<ImageHeight\n"+
                     temp+"\n-echo3\n"+status+"$"+"{status}\n-execute"+id+"\n");
                 bool ok=false;
                 for(;;){
@@ -174,8 +174,8 @@ internal static class Jpegli {
         var m=new MemoryStatus{Size=(uint)Marshal.SizeOf(typeof(MemoryStatus))};
         return GlobalMemoryStatusEx(ref m)?Math.Max(384L<<20,Math.Min((long)m.Available*2/3,(long)m.Physical/3)):1024L<<20;
     }
-    static long Reserve(int w,int h){
-        long bytes=checked((long)w*h*20+(48L<<20));
+    static long Reserve(int w,int h,int tw,int th){
+        long bytes=checked((long)w*h*6+(long)tw*th*20+(48L<<20));
         lock(memoryGate) {
             while(reserved>0 && bytes>budget-reserved)Monitor.Wait(memoryGate);
             reserved+=bytes;
@@ -217,88 +217,157 @@ internal static class Jpegli {
     }
 
     public static bool Supported(string path) {
-        return new[]{".jpg",".jpeg",".tif",".tiff"}.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase);
+        return new[]{".jpg",".jpeg",".tif",".tiff",".png",".webp"}.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase);
     }
     public static string Drop(string file,int quality,string folder,string suffix,bool replace) {
-        return ConvertImage(file,quality,false,false,folder,suffix,replace);
+        return ProcessFile(file,new Options{Q=quality},folder,suffix,replace,false,false)[0];
     }
-    public static string Export(string file,int quality,bool cleanup) { return ConvertImage(file,quality,true,cleanup,null,"",false); }
+    public static string Export(string file,int quality,bool cleanup){
+        return ProcessFile(file,new Options{Q=quality},null,"",false,true,cleanup)[0];
+    }
     public static string Target(string file,string folder,string suffix,bool replace) {
+        return Targets(file,new Options(),folder,suffix,replace)[0];
+    }
+    public static string[] Targets(string file,Options o,string folder,string suffix,bool replace){
         var src=new FileInfo(file);
         if(suffix.IndexOfAny(Path.GetInvalidFileNameChars())>=0)throw new IOException("Ungültiges Zeichen im Namenszusatz.");
         if(replace && !String.IsNullOrEmpty(folder))throw new IOException("Ersetzen ist nur im Originalordner möglich.");
-        if(replace && suffix.Length==0 && src.Extension.StartsWith(".j",StringComparison.OrdinalIgnoreCase))return src.FullName;
-        return Path.Combine(String.IsNullOrEmpty(folder)?src.Directory.FullName:Path.GetFullPath(folder),Path.GetFileNameWithoutExtension(src.Name)+suffix+".jpg");
+        string stem=Path.Combine(String.IsNullOrEmpty(folder)?src.Directory.FullName:Path.GetFullPath(folder),Path.GetFileNameWithoutExtension(src.Name)+suffix);
+        bool original=replace&&suffix.Length==0;
+        var list=new List<string>();
+        if(o.Jpg)list.Add(original&&src.Extension.StartsWith(".j",StringComparison.OrdinalIgnoreCase)?src.FullName:stem+".jpg");
+        if(o.Web)list.Add(original&&src.Extension.Equals(".webp",StringComparison.OrdinalIgnoreCase)?src.FullName:stem+".webp");
+        return list.ToArray();
     }
     static void Recycle(string path) {
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin,Microsoft.VisualBasic.FileIO.UICancelOption.ThrowException);
     }
-    static string ConvertImage(string file,int quality,bool recipe,bool cleanup,string folder,string suffix,bool replace) {
+    static bool Rotated(BitmapFrame f){
+        try{
+            var m=f.Metadata as BitmapMetadata;if(m==null)return false;
+            foreach(string k in new[]{"/app1/ifd/{ushort=274}","/ifd/{ushort=274}","/eXIf/ifd/{ushort=274}"}){
+                try{object x=m.GetQuery(k);if(x!=null){int v=Convert.ToInt32(x);return v>=5&&v<=8;}}catch{}
+            }
+        }catch{}
+        return false;
+    }
+    static void CheckPng(Stream input){
+        var r=new BinaryReader(input);
+        input.Position=8;
+        while(input.Position+8<=input.Length){
+            byte[] b=r.ReadBytes(4);
+            long n=((long)b[0]<<24)+(b[1]<<16)+(b[2]<<8)+b[3];
+            uint id=r.ReadUInt32();
+            if(id==0x4c546361)throw new IOException("Animiertes PNG übersprungen.");
+            if(id==0x54414449)break;
+            input.Position+=n+4;
+        }
+        input.Position=0;
+    }
+    static readonly object publishGate=new object();
+    static void Publish(string[] files,string[] temp,string source,bool replace){
+        // Allocate a common numbered stem for both outputs. A failed move
+        // never authorizes removing the input or overwriting another file.
+        lock(publishGate){
+            if(!replace){
+                string stem=Path.Combine(Path.GetDirectoryName(files[0]),Path.GetFileNameWithoutExtension(files[0]));
+                for(int n=1;files.Any(p=>File.Exists(p)||Directory.Exists(p));n++){
+                    if(n>9999)throw new IOException("Kein freier Name im Zielordner.");
+                    for(int i=0;i<files.Length;i++)files[i]=stem+" ("+n+")"+Path.GetExtension(files[i]);
+                }
+            }
+            for(int i=0;i<files.Length;i++)
+                if(!replace||!files[i].Equals(source,StringComparison.OrdinalIgnoreCase))File.Move(temp[i],files[i]);
+        }
+    }
+    public static string[] ProcessFile(string file,Options o,string folder,string suffix,bool replace,bool recipe,bool cleanup) {
+        o.Validate();
         var src=new FileInfo(file);
-        if(!src.Exists || !Supported(file))throw new IOException("Keine lesbare TIFF- oder JPEG-Datei.");
-        bool jpeg=src.Extension.StartsWith(".j",StringComparison.OrdinalIgnoreCase);
-        if(recipe && (jpeg || src.Directory.Name!=Stage || src.Directory.Parent==null ||
-            (src.Attributes&FileAttributes.ReparsePoint)!=0 || (src.Directory.Attributes&FileAttributes.ReparsePoint)!=0))
+        if(!src.Exists||!Supported(file))throw new IOException("Keine lesbare TIFF-, PNG-, WebP- oder JPEG-Datei.");
+        string ext=src.Extension.ToLowerInvariant();
+        bool jpeg=ext==".jpg"||ext==".jpeg",web=ext==".webp",png=ext==".png";
+        if(recipe && ((ext!=".tif"&&ext!=".tiff")||src.Directory.Name!=Stage||src.Directory.Parent==null||
+            (src.Attributes&FileAttributes.ReparsePoint)!=0||(src.Directory.Attributes&FileAttributes.ReparsePoint)!=0))
             throw new IOException("Nur TIFFs aus dem Rezeptordner "+Stage+" werden verarbeitet.");
-        if(recipe) folder=src.Directory.Parent.FullName;
-        string result=Target(file,folder,suffix,replace);
-        bool same=String.Equals(result,src.FullName,StringComparison.OrdinalIgnoreCase);
-        if(replace) {
+        if(recipe)folder=src.Directory.Parent.FullName;
+        string[] files=Targets(src.FullName,o,folder,suffix,replace);
+        int same=Array.FindIndex(files,s=>s.Equals(src.FullName,StringComparison.OrdinalIgnoreCase));
+        if(replace){
             if((src.Attributes&(FileAttributes.ReadOnly|FileAttributes.ReparsePoint))!=0 || src.FullName.StartsWith(@"\\") ||
                new DriveInfo(Path.GetPathRoot(src.FullName)).DriveType!=DriveType.Fixed)
                 throw new IOException("Ersetzen ist nur für beschreibbare Dateien auf lokalen Festplatten verfügbar.");
-            if(!same && File.Exists(result))throw new IOException("Ziel existiert bereits. Original bleibt erhalten.");
+            for(int i=0;i<files.Length;i++)if(i!=same&&(File.Exists(files[i])||Directory.Exists(files[i])))
+                throw new IOException("Ziel existiert bereits. Original bleibt erhalten.");
         }
-        string dest=Path.GetDirectoryName(result);
-        string stem=Path.GetFileNameWithoutExtension(result);
-        string temp=Path.Combine(dest,"c1jpegli-"+Guid.NewGuid().ToString("N")+".jpg");
+        string dest=Path.GetDirectoryName(files[0]);
+        string[] temp=files.Select(p=>Path.Combine(dest,"c1jpegli-"+Guid.NewGuid().ToString("N")+Path.GetExtension(p).ToLowerInvariant())).ToArray();
         long length=src.Length; DateTime time=src.LastWriteTimeUtc;
         long memory=0;
         slots.Wait();
-        try {
-            using(var input=new FileStream(src.FullName,FileMode.Open,FileAccess.Read,FileShare.Read)) {
-                BitmapDecoder decoder=jpeg?(BitmapDecoder)new JpegBitmapDecoder(input,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.None):
-                    new TiffBitmapDecoder(input,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.None);
-                if(decoder.Frames.Count!=1) throw new Exception("Mehrseitiges TIFF übersprungen.");
-                var frame=decoder.Frames[0];
-                memory=Reserve(frame.PixelWidth,frame.PixelHeight);
-                var profile=Profile(frame);
-                if(profile!=null && (frame.Format==PixelFormats.Gray8 || frame.Format==PixelFormats.Gray16))
-                    throw new Exception("Graustufenbild mit ICC-Profil bitte zuerst in sRGB umwandeln.");
+        try{
+            using(var input=new FileStream(src.FullName,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                int w,h,tw,th;byte[] profile;bool rotated;
+                BitmapFrame frame=null;
+                if(web)WebP.Read(input,out w,out h,out profile,out rotated);
+                else{
+                    if(png)CheckPng(input);
+                    const BitmapCreateOptions flags=BitmapCreateOptions.PreservePixelFormat;
+                    const BitmapCacheOption cache=BitmapCacheOption.None;
+                    BitmapDecoder decoder;
+                    if(jpeg)decoder=new JpegBitmapDecoder(input,flags,cache);
+                    else if(png)decoder=new PngBitmapDecoder(input,flags,cache);
+                    else decoder=new TiffBitmapDecoder(input,flags,cache);
+                    if(decoder.Frames.Count!=1)throw new IOException("Mehrseitiges Bild übersprungen.");
+                    frame=decoder.Frames[0];w=frame.PixelWidth;h=frame.PixelHeight;
+                    rotated=o.Resize&&Rotated(frame);profile=Profile(frame);
+                    if(frame.Format==PixelFormats.Cmyk32 || (profile!=null&&profile.Length>=20&&Encoding.ASCII.GetString(profile,16,4)!="RGB "))
+                        throw new IOException("Bitte zuerst in sRGB umwandeln.");
+                }
+                o.Dimensions(w,h,rotated,out tw,out th);
+                bool scale=w!=tw||h!=th,full=replace||cleanup;
+                memory=Reserve(w,h,tw,th);
                 Preload();
-                if(jpeg && (frame.Format==PixelFormats.Bgr24 || frame.Format==PixelFormats.Rgb24))EncodeJpeg(src.FullName,temp,quality);else Encode(frame,temp,quality);
-                Metadata(src.FullName,temp);
-                Verify(temp,frame.PixelWidth,frame.PixelHeight,profile,replace||cleanup);
-                File.SetLastWriteTimeUtc(temp,time);
-                if(!replace || !same)for(int n=1;;n++){
-                    try { File.Move(temp,result);break; }
-                    catch(IOException){if(replace||!File.Exists(result)||n>9999)throw;result=Path.Combine(dest,stem+" ("+n+").jpg");}
+                Pixels pixels=null;
+                if(web||png||o.Web||scale){
+                    pixels=web?WebP.Decode(input,w,h):new Pixels(frame);
+                    if(scale)pixels=Lanczos.Resize(pixels,tw,th,o.Gamma);
                 }
-            }
-            if(replace) {
-                src.Refresh();
-                if(!src.Exists || src.Length!=length || src.LastWriteTimeUtc!=time)throw new IOException("Quelldatei geändert. Ersetzen abgebrochen.");
-                if(same) {
-                    string backup=Path.Combine(dest,stem+"-Original-"+Guid.NewGuid().ToString("N").Substring(0,10)+src.Extension);
-                    File.Replace(temp,src.FullName,backup);
-                    try{Recycle(backup);}catch(Exception e){throw new IOException("JPG erstellt, Sicherung prüfen: "+backup,e);}
-                } else {
-                    if(!File.Exists(result))throw new IOException("Ausgabe fehlt. Original bleibt erhalten.");
-                    Recycle(src.FullName);
+                if(o.Jpg){
+                    if(pixels!=null)Run(Path.Combine(Home,"cjpegli.exe"),"- "+Path.GetFileName(temp[0])+" -q "+o.Q+" -p 2 --chroma_subsampling=444 --quiet",dest,pixels.Ppm);
+                    else if(jpeg&&(frame.Format==PixelFormats.Bgr24||frame.Format==PixelFormats.Rgb24))EncodeJpeg(src.FullName,temp[0],o.Q);
+                    else Encode(frame,temp[0],o.Q);
                 }
+                if(o.Web)WebP.Write(pixels,temp[temp.Length-1],o);
+                for(int i=0;i<temp.Length;i++){
+                    string f=temp[i];
+                    Metadata(src.FullName,f);
+                    if(o.Jpg&&i==0)Verify(f,tw,th,profile,full);else WebP.Verify(f,tw,th,profile,full);
+                    File.SetLastWriteTimeUtc(f,time);
+                }
+                Publish(files,temp,src.FullName,replace);
             }
-            if(recipe && cleanup) {
+            if(replace){
                 src.Refresh();
-                if(src.Exists && src.Length==length && src.LastWriteTimeUtc==time && File.Exists(result))
-                    try {src.Delete();} catch(Exception e){Log("TIFF bleibt erhalten: "+e.Message);}
+                if(!src.Exists||src.Length!=length||src.LastWriteTimeUtc!=time)throw new IOException("Quelldatei geändert. Ersetzen abgebrochen.");
+                if(!files.All(File.Exists))throw new IOException("Ausgabe fehlt. Original bleibt erhalten.");
+                if(same>=0){
+                    string backup=Path.Combine(dest,Path.GetFileNameWithoutExtension(src.Name)+"-Original-"+Guid.NewGuid().ToString("N").Substring(0,10)+src.Extension);
+                    File.Replace(temp[same],src.FullName,backup);
+                    try{Recycle(backup);}catch(Exception e){throw new IOException("Sicherung prüfen: "+backup,e);}
+                }else Recycle(src.FullName);
             }
-            Log("OK Q"+quality+"  "+result);
-            return result;
-        } finally {
+            if(recipe&&cleanup){
+                src.Refresh();
+                if(src.Exists&&src.Length==length&&src.LastWriteTimeUtc==time&&files.All(File.Exists))
+                    try{src.Delete();}catch(Exception e){Log("TIFF bleibt erhalten: "+e.Message);}
+            }
+            Log("OK "+(o.Jpg?"JPG "+o.Q+" ":"")+(o.Web?"WebP "+(o.Lossless?"lossless":o.WebQuality.ToString())+" ":"")+String.Join(" | ",files));
+            return files;
+        }finally{
             if(memory!=0)lock(memoryGate){reserved-=memory;Monitor.PulseAll(memoryGate);}
             slots.Release();
-            try {if(File.Exists(temp))File.Delete(temp);}catch{}
+            foreach(string f in temp)try{if(File.Exists(f))File.Delete(f);}catch{}
         }
     }
 }

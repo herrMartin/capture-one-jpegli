@@ -22,7 +22,7 @@ class Setup:Form {
         Application.EnableVisualStyles();Application.Run(new Setup());
     }
     Setup(){
-        Text="JPEGli 1.1.1 · Windows Setup";BackColor=Color.FromArgb(6,10,35);ForeColor=Color.White;Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
+        Text="JPEGli 1.2.0 · Windows Setup";BackColor=Color.FromArgb(6,10,35);ForeColor=Color.White;Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
         ClientSize=new Size(500,350);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(new PictureBox{Location=new Point(24,22),Size=new Size(62,62),SizeMode=PictureBoxSizeMode.Zoom,Image=Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo.png"))});
@@ -30,7 +30,8 @@ class Setup:Form {
         standalone=new RadioButton{Location=new Point(30,99),Size=new Size(410,30),Text="Nur App",Checked=true};
         both=new RadioButton{Location=new Point(30,166),Size=new Size(410,30),Text="App + Capture One"};
         Controls.AddRange(new Control[]{standalone,both});
-        Controls.Add(new Label{Location=new Point(50,130),Size=new Size(443,31),Text="TIFF und JPEG per Drag-and-drop komprimieren."});
+        if(File.Exists(Path.Combine(root,plugin,"C1JPEGli.dll")))both.Checked=true;
+        Controls.Add(new Label{Location=new Point(50,130),Size=new Size(443,31),Text="JPG und WebP per Drag-and-drop oder Rechtsklick."});
         Controls.Add(new Label{Location=new Point(50,197),Size=new Size(432,64),Text="Zusätzlich das Plug-in und das Exportrezept mit temporärem TIFF einrichten. Capture One vorher schließen."});
         install=new Button{Location=new Point(291,282),Size=new Size(180,43),Text="Installieren",FlatStyle=FlatStyle.Flat,ForeColor=Color.Black,BackColor=Color.FromArgb(91,248,202)};
         remove=new Button{Location=new Point(30,282),Size=new Size(170,43),Text="Deinstallieren",FlatStyle=FlatStyle.Flat,Visible=File.Exists(Path.Combine(root,@"C1JPEGli\JPEGli.exe"))};
@@ -79,7 +80,13 @@ class Setup:Form {
                 CheckPath(local,dst);
                 if(path==recipe&&File.Exists(dst))continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(dst));
-                entry.ExtractToFile(dst,true);
+                // Explorer may keep an identical DLL loaded across reinstalls.
+                bool skip=false;
+                if(entry.Name==ShellMenu.Library&&File.Exists(dst)){
+                    using(var input=entry.Open())using(var hash=SHA256.Create())
+                        skip=Hash(dst)==BitConverter.ToString(hash.ComputeHash(input));
+                }
+                if(!skip)entry.ExtractToFile(dst,true);
                 if(path.StartsWith("C1JPEGli\\"))inventory.Add(path+"|"+Hash(dst));
             }
         }
@@ -91,15 +98,20 @@ class Setup:Form {
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic l=shell.CreateShortcut(shortcut);
         l.TargetPath=Path.Combine(app,"JPEGli.exe");l.WorkingDirectory=app;l.IconLocation=Path.Combine(app,"JPEGli.exe")+",0";l.Save();
+        if(local==root)ShellMenu.Register(app,true);
     }
     public static void Remove(string local,string menu,bool full){
         string app=Path.Combine(local,"C1JPEGli"), inventory=Path.Combine(app,"Installed.txt");
         CheckPath(local,inventory);
         if(!File.Exists(inventory))throw new IOException("Keine verwaltete Installation gefunden.");
+        if(local==root)ShellMenu.Register(app,false);
         foreach(var line in File.ReadAllLines(inventory)){
             var parts=line.Split('|');if(parts.Length!=2)continue;
             string dest=Path.Combine(local,parts[0]);CheckPath(app,dest);
-            if(File.Exists(dest)&&Hash(dest)==parts[1])File.Delete(dest);
+            if(File.Exists(dest)&&Hash(dest)==parts[1]){
+                try{File.Delete(dest);}catch(IOException){if(Path.GetFileName(dest)!=ShellMenu.Library)throw;}
+                catch(UnauthorizedAccessException){if(Path.GetFileName(dest)!=ShellMenu.Library)throw;}
+            }
         }
         File.Delete(inventory);
         if(full) {
