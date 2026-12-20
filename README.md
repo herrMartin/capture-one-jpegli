@@ -4,7 +4,14 @@
 
 Komprimiere TIFFs und JPEGs mit JPEGli. Ziehe Bilder ins Fenster oder nutze den Export aus Capture One. Die App verarbeitet deine Fotos lokal.
 
-**[Download der Beta und Installationsdateien](https://github.com/herrMartin/capture-one-jpegli/releases)** · [English instructions](#english)
+## Downloads · 1.1.0 Beta 1
+
+| Plattform | Fertiger Installer | Versionshinweise |
+| --- | --- | --- |
+| Windows x64 | **[Windows-Installer herunterladen (.exe, 13,5 MB)](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.1.0-beta.1/JPEGli-Setup-Windows.exe)** | [Windows](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.1.0-beta.1) |
+| macOS 13+ · Apple Silicon | **[Mac-Installer herunterladen (.zip, 17,1 MB)](https://github.com/herrMartin/capture-one-jpegli/releases/download/v1.1.0-beta.1/JPEGli-Apple-Silicon.zip)** | [macOS](https://github.com/herrMartin/capture-one-jpegli/releases/tag/v1.1.0-beta.1) |
+
+Die Programme sind fertig kompiliert. Wähle dein System und lade direkt die EXE oder das ZIP herunter. [English instructions](#english)
 
 ## Installation
 
@@ -14,6 +21,9 @@ Beide Installer bieten **Nur App** und **App + Capture One** an. Für die Standa
 - **Mac mit Apple Silicon** · Ab macOS 13, arm64. JPEGli-Apple-Silicon.zip entpacken und JPEGli Setup öffnen. Ziel ist der Programme-Ordner im Benutzerverzeichnis. Die zweite Option installiert zusätzlich „JPEGli Export“ für „Öffnen mit“. Zum Entfernen beide Apps in den Papierkorb legen und das eigene Rezept entfernen. Die Windows-Datei ist unsigniert. Die Mac-Apps sind ad hoc signiert und nicht von Apple notarisiert. Betriebssysteme können den Start blockieren.
 
 ## Bilder komprimieren
+
+<img src="Windows.png" alt="JPEGli unter Windows mit Qualitätsregler, Zielauswahl und Drag-and-drop" width="490">
+
 
 1. Stelle die Qualität von 1 bis 100 ein. Beginne mit 90. Ein kleinerer Wert ergibt meist kleinere Dateien. Speichern übernimmt den Wert auch für künftige Exporte.
 2. Wähle Kopien neben den Originalen, einen eigenen Zielordner oder „Original ersetzen“. Der optionale Namenszusatz steht direkt vor der Endung, etwa Foto-Web.jpg.
@@ -48,3 +58,5 @@ Choose **Nur App** for standalone use or **App + Capture One** for integration. 
 ## Components
 
 Independent community project. [JPEGli from libjxl 0.11.2](https://github.com/libjxl/libjxl/tree/v0.11.2) · [ExifTool 13.69](https://github.com/exiftool/exiftool/tree/13.69) · [Capture One](https://www.captureone.com/). Third-party software retains its own licenses. Capture One is a separate commercial product.
+
+
