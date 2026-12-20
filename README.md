@@ -4,7 +4,7 @@
 
 Komprimiere TIFFs und JPEGs mit JPEGli. Ziehe Bilder ins Fenster oder nutze den Export aus Capture One. Die App verarbeitet deine Fotos lokal.
 
-## Downloads · 1.1.0 Beta 1
+## Downloads
 
 | Plattform | Fertiger Installer | Versionshinweise |
 | --- | --- | --- |
@@ -51,12 +51,21 @@ Choose **Nur App** for standalone use or **App + Capture One** for integration. 
 
 ## Build and verification
 
-- Windows source in windows/. Run build.ps1 with PowerShell on Windows x64, with .NET Framework 4.8 and the local Capture One plug-in SDK assembly. The script checks the hashes of both upstream archives. If a mirror returns HTML, put the official exiftool-13.69_64.zip in windows/cache. The proprietary SDK assembly is never distributed. The setup program copies it locally only when requested.
+- Windows source in windows/. Run build.ps1 with PowerShell on Windows x64, with .NET Framework 4.8, 7-Zip and the local Capture One plug-in SDK assembly. The script checks SHA-256 hashes of all three upstream archives. If a mirror returns HTML, put the official exiftool-13.69_64.zip in windows/cache. The proprietary SDK assembly is never distributed. The setup program copies it locally only when requested.
 - Apple Silicon source in mac/. Run bash mac/build.sh on an arm64 Mac with Xcode tools, CMake and Git. The build checks the pinned source revisions. It requires the system Perl runtime. The optional helper is a separate application. The macOS arm64 build is experimental. No per-chip compatibility certification or end-to-end Capture One test is claimed.
 - Start with one test image. Check color, dimensions, metadata, output location and disk space before sending a full batch. No guarantee that output matches XnView byte for byte.
+
+## Windows 1.1.1 beta
+
+The Windows app and Capture One plug-in now reuse ExifTool processes and limit concurrent work based on image dimensions, CPU count and available memory. JPEG input can go straight to the encoder. The Windows app displays throughput and elapsed time.
+
+When making copies, the app checks the JPEG end marker, dimensions and embedded ICC profile. Before replacing originals or removing temporary TIFFs it additionally decodes the complete output. Large outputs use [libjpeg-turbo 3.2.2](https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.2.2) for this check.
+
+This software is based in part on the work of the Independent JPEG Group. The Windows package includes the libjpeg-turbo notices in the Verify directory.
 
 ## Components
 
 Independent community project. [JPEGli from libjxl 0.11.2](https://github.com/libjxl/libjxl/tree/v0.11.2) · [ExifTool 13.69](https://github.com/exiftool/exiftool/tree/13.69) · [Capture One](https://www.captureone.com/). Third-party software retains its own licenses. Capture One is a separate commercial product.
+
 
 

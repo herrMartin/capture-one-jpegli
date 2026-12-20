@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -78,21 +79,120 @@ internal static class Jpegli {
             }
         });
     }
-    static void Metadata(string source,string temp) {
+    // One writer per session. A matching ready marker and zero status are
+    // required before the result may leave the temporary folder.
+    sealed class MetadataSession : IDisposable {
+        readonly Process p;
+        readonly Stream input;
+        readonly StreamReader output;
+        static int request;
+        public MetadataSession(string tool) {
+            var info=new ProcessStartInfo(tool,"-config \"\" -stay_open True -@ -"){
+                UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(tool),
+                RedirectStandardInput=true,RedirectStandardError=true,RedirectStandardOutput=true
+            };
+            info.EnvironmentVariables["LC_ALL"]="C";
+            p=Process.Start(info);
+            input=p.StandardInput.BaseStream;output=p.StandardOutput;
+            p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){if(!String.IsNullOrWhiteSpace(e.Data))Log(e.Data);};
+            p.BeginErrorReadLine();
+        }
+        void Write(string text) {
+            byte[] b=Encoding.UTF8.GetBytes(text);
+            input.Write(b,0,b.Length);input.Flush();
+        }
+        public void Copy(string source,string temp) {
+            string id=Interlocked.Increment(ref request).ToString();
+            string end="{ready"+id+"}", status="JPEGli"+id+"=";
+            using(var t=new Timer(delegate {try{if(!p.HasExited)p.Kill();}catch{}},null,120000,Timeout.Infinite)){
+                Write("-charset\nfilename=UTF8\n-overwrite_original\n-TagsFromFile\n"+source+
+                    "\n-all:all\n-ICC_Profile\n-XMP\n-IPTC\n-EXIF:ExifImageWidth<ImageWidth\n-EXIF:ExifImageHeight<ImageHeight\n"+
+                    temp+"\n-echo3\n"+status+"$"+"{status}\n-execute"+id+"\n");
+                bool ok=false;
+                for(;;){
+                    string s=output.ReadLine();
+                    if(s==null)throw new IOException("ExifTool wurde vorzeitig beendet.");
+                    if(s==end)break;
+                    if(s==status+"0")ok=true;
+                }
+                if(!ok)throw new IOException("ExifTool konnte die Metadaten nicht übernehmen.");
+            }
+        }
+        public void Dispose(){
+            try{Write("-stay_open\nFalse\n");}catch{}
+            try{input.Close();if(!p.WaitForExit(1500))p.Kill();}catch{}
+            p.Dispose();
+        }
+    }
+    static readonly Stack<MetadataSession> idle=new Stack<MetadataSession>();
+    static readonly SemaphoreSlim metaSlots=new SemaphoreSlim(2);
+    static readonly Timer expire=new Timer(delegate{
+        MetadataSession[] old;
+        lock(idle){old=idle.ToArray();idle.Clear();}
+        foreach(var s in old)s.Dispose();
+    },null,Timeout.Infinite,Timeout.Infinite);
+    // Let ExifTool load its Perl modules while the first images encode.
+    static int warming;
+    static void Preload(){
+        lock(idle){
+            if(idle.Count!=0 || metaSlots.CurrentCount!=2 || Interlocked.Exchange(ref warming,1)!=0)return;
+        }
+        try {
+            var session=new MetadataSession(ToolPath());
+            lock(idle){idle.Push(session);expire.Change(20000,Timeout.Infinite);}
+        } finally {Interlocked.Exchange(ref warming,0);}
+    }
+    static string ToolPath(){
         string tool=Path.Combine(Home,@"ExifTool\exiftool.exe");
         if(!File.Exists(tool)) tool=@"C:\exiftool\exiftool.exe";
         if(!File.Exists(tool)) tool=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"XnViewMP\AddOn\exiftool.exe");
         if(!File.Exists(tool)) throw new FileNotFoundException("ExifTool fehlt.");
-        Run(tool,"-config \"\" -charset filename=UTF8 -@ -",Path.GetDirectoryName(tool),delegate(Stream s) {
-            var args=Encoding.UTF8.GetBytes("-overwrite_original\n-TagsFromFile\n"+source+"\n-all:all\n-ICC_Profile\n-XMP\n-IPTC\n-EXIF:ExifImageWidth<ImageWidth\n-EXIF:ExifImageHeight<ImageHeight\n"+temp+"\n");
-            s.Write(args,0,args.Length);
-        });
+        return tool;
     }
+    static void Metadata(string source,string temp) {
+        metaSlots.Wait();
+        MetadataSession session=null;
+        try {
+            lock(idle){if(idle.Count>0)session=idle.Pop();}
+            if(session==null)session=new MetadataSession(ToolPath());
+            session.Copy(source,temp);
+            lock(idle){idle.Push(session);session=null;expire.Change(20000,Timeout.Infinite);}
+        } finally {
+            if(session!=null)session.Dispose();
+            metaSlots.Release();
+        }
+    }
+    public static readonly int Workers=Math.Max(1,Math.Min(12,(Environment.ProcessorCount*2+2)/3));
+    static readonly SemaphoreSlim slots=new SemaphoreSlim(Workers);
+    [StructLayout(LayoutKind.Sequential)]
+    struct MemoryStatus { public uint Size,Load; public ulong Physical,Available,Page,FreePage,Virtual,FreeVirtual,Extended; }
+    [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemoryStatus s);
+    static readonly object memoryGate=new object();
+    static long reserved;
+    static readonly long budget=MemoryBudget();
+    static long MemoryBudget(){
+        var m=new MemoryStatus{Size=(uint)Marshal.SizeOf(typeof(MemoryStatus))};
+        return GlobalMemoryStatusEx(ref m)?Math.Max(384L<<20,Math.Min((long)m.Available*2/3,(long)m.Physical/3)):1024L<<20;
+    }
+    static long Reserve(int w,int h){
+        long bytes=checked((long)w*h*20+(48L<<20));
+        lock(memoryGate) {
+            while(reserved>0 && bytes>budget-reserved)Monitor.Wait(memoryGate);
+            reserved+=bytes;
+        }
+        return bytes;
+    }
+    static void EncodeJpeg(string path,string temp,int quality){
+        using(var compressed=File.OpenRead(path))
+            Run(Path.Combine(Home,"cjpegli.exe"),"- "+Path.GetFileName(temp)+" -q "+quality+" -p 2 --chroma_subsampling=444 --quiet",Path.GetDirectoryName(temp),
+                s=>compressed.CopyTo(s,131072));
+    }
+
     static byte[] Profile(BitmapFrame f) {
         if(f.ColorContexts==null || f.ColorContexts.Count==0) return null;
         using(var st=f.ColorContexts[0].OpenProfileStream())using(var mem=new MemoryStream()) {st.CopyTo(mem);return mem.ToArray();}
     }
-    static void Verify(string path,int w,int h,byte[] profile) {
+    static void Verify(string path,int w,int h,byte[] profile,bool fullDecode) {
         using(var fs=File.OpenRead(path)) {
             fs.Seek(-2,SeekOrigin.End);
             if(fs.ReadByte()!=255 || fs.ReadByte()!=217) throw new IOException("Unvollständiges JPEG.");
@@ -101,12 +201,21 @@ internal static class Jpegli {
             if(frame.PixelWidth!=w || frame.PixelHeight!=h) throw new IOException("Bildmaße stimmen nicht überein.");
             byte[] icc=Profile(frame);
             if(profile!=null && (icc==null || !profile.SequenceEqual(icc))) throw new IOException("ICC-Profil konnte nicht bestätigt werden.");
+            // Before replacing or removing a file always verify every pixel.
+            if(!fullDecode)return;
+            // Strict, full-resolution decode for larger images. The encoder's
+            // temporary name is always ASCII, including in Unicode directories.
+            string verifier=Path.Combine(Home,@"Verify\djpeg.exe");
+            if((long)w*h>=4000000 && File.Exists(verifier)) {
+                Run(verifier,"-strict -outfile NUL "+Path.GetFileName(path),Path.GetDirectoryName(path),s=>{});
+                return;
+            }
             int stride=(frame.Format.BitsPerPixel*w+7)/8;
             var block=new byte[stride*64];
             for(int y=0;y<h;y+=64) frame.CopyPixels(new Int32Rect(0,y,w,Math.Min(64,h-y)),block,stride,0);
         }
     }
-    static readonly SemaphoreSlim slots=new SemaphoreSlim(Math.Max(1,Math.Min(3,Environment.ProcessorCount/3)));
+
     public static bool Supported(string path) {
         return new[]{".jpg",".jpeg",".tif",".tiff"}.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase);
     }
@@ -145,6 +254,7 @@ internal static class Jpegli {
         string stem=Path.GetFileNameWithoutExtension(result);
         string temp=Path.Combine(dest,"c1jpegli-"+Guid.NewGuid().ToString("N")+".jpg");
         long length=src.Length; DateTime time=src.LastWriteTimeUtc;
+        long memory=0;
         slots.Wait();
         try {
             using(var input=new FileStream(src.FullName,FileMode.Open,FileAccess.Read,FileShare.Read)) {
@@ -152,12 +262,14 @@ internal static class Jpegli {
                     new TiffBitmapDecoder(input,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.None);
                 if(decoder.Frames.Count!=1) throw new Exception("Mehrseitiges TIFF übersprungen.");
                 var frame=decoder.Frames[0];
+                memory=Reserve(frame.PixelWidth,frame.PixelHeight);
                 var profile=Profile(frame);
                 if(profile!=null && (frame.Format==PixelFormats.Gray8 || frame.Format==PixelFormats.Gray16))
                     throw new Exception("Graustufenbild mit ICC-Profil bitte zuerst in sRGB umwandeln.");
-                Encode(frame,temp,quality);
+                Preload();
+                if(jpeg && (frame.Format==PixelFormats.Bgr24 || frame.Format==PixelFormats.Rgb24))EncodeJpeg(src.FullName,temp,quality);else Encode(frame,temp,quality);
                 Metadata(src.FullName,temp);
-                Verify(temp,frame.PixelWidth,frame.PixelHeight,profile);
+                Verify(temp,frame.PixelWidth,frame.PixelHeight,profile,replace||cleanup);
                 File.SetLastWriteTimeUtc(temp,time);
                 if(!replace || !same)for(int n=1;;n++){
                     try { File.Move(temp,result);break; }
@@ -184,8 +296,10 @@ internal static class Jpegli {
             Log("OK Q"+quality+"  "+result);
             return result;
         } finally {
+            if(memory!=0)lock(memoryGate){reserved-=memory;Monitor.PulseAll(memoryGate);}
             slots.Release();
             try {if(File.Exists(temp))File.Delete(temp);}catch{}
         }
     }
 }
+

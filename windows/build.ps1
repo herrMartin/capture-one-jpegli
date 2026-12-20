@@ -21,6 +21,12 @@ function Get-Dependency($url,$filename,$hash){
 }
 $jxl=Get-Dependency 'https://github.com/libjxl/libjxl/releases/download/v0.11.2/jxl-x64-windows-static.zip' jxl.zip '97dc815bdd99ba243d8502050357342cf649251a5df069f8c3daee6828cbe0ce'
 $exif=Get-Dependency 'https://downloads.sourceforge.net/project/exiftool/exiftool-13.69_64.zip' exiftool-13.69_64.zip '76a88a7bc13b0235b2d01f633cfb7964536ea9fe0dbafc2382a382b7d52d1c04'
+$turbo=Get-Dependency 'https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2-vc-x64.exe' turbo-3.2.2.exe '840e57bcadd672694fdd7e5c1dee92b46a388a5c07d86cdd7189353ed1f4d702'
+$seven=Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+if(!(Test-Path $seven)){throw 'Build requires 7-Zip to unpack the official libjpeg-turbo binaries.'}
+& $seven e $turbo "-o$app\Verify" 'bin\djpeg.exe' 'bin\jpeg62.dll' 'doc\LICENSE.md' 'doc\README.ijg' 'doc\README.md' | Out-Null
+if($LASTEXITCODE){throw 'libjpeg-turbo extraction failed'}
+Set-Content "$app\Verify\NOTICE.txt" 'This software is based in part on the work of the Independent JPEG Group.' -Encoding Ascii
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::ExtractToDirectory($jxl,"$build\jxl")
 [IO.Compression.ZipFile]::ExtractToDirectory($exif,"$build\meta")

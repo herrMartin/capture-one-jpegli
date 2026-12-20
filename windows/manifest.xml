@@ -5,6 +5,6 @@
   <description>Erstellt aus 8-Bit-TIFFs des JPEGli-Rezepts progressive JPEGs. Qualität 1–100, Standard 90.</description>
   <supportUrl>https://github.com/libjxl/libjxl</supportUrl>
   <manufacturer>Lokales Exportmodul</manufacturer>
-  <version>1.0.0</version>
+  <version>1.1.1</version>
   <entryPoint>C1JpegliPlugin</entryPoint>
 </settings>

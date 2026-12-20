@@ -22,7 +22,7 @@ class Setup:Form {
         Application.EnableVisualStyles();Application.Run(new Setup());
     }
     Setup(){
-        Text="JPEGli Setup";BackColor=Color.FromArgb(6,10,35);ForeColor=Color.White;Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
+        Text="JPEGli 1.1.1 · Windows Setup";BackColor=Color.FromArgb(6,10,35);ForeColor=Color.White;Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
         ClientSize=new Size(500,350);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(new PictureBox{Location=new Point(24,22),Size=new Size(62,62),SizeMode=PictureBoxSizeMode.Zoom,Image=Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo.png"))});

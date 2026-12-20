@@ -68,7 +68,7 @@ class Desktop:Form {
         }
     }
     public Desktop(){
-        SuspendLayout();DoubleBuffered=true;Text="JPEGli";BackColor=bg;ForeColor=Color.White;
+        SuspendLayout();DoubleBuffered=true;Text="JPEGli 1.1.1 · Windows";BackColor=bg;ForeColor=Color.White;
         Font=F(14);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
         AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(610,690);Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         var logo=Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo.png");
@@ -140,8 +140,9 @@ class Desktop:Form {
         foreach(var b in modes)b.Enabled=false;use.Enabled=suffix.Enabled=browse.Enabled=number.Enabled=bar.Enabled=false;
         progress.Maximum=files.Length;progress.Value=0;feedback.Text="JPEGli startet …";showFolder.Enabled=false;
         int done=0,errors=0;long before=0,after=0;last="";object sync=new object();
+        var elapsed=Stopwatch.StartNew();
         try{
-            await Task.Run(()=>Parallel.ForEach(files,new ParallelOptions{MaxDegreeOfParallelism=3},(path,state)=>{
+            await Task.Run(()=>Parallel.ForEach(files,new ParallelOptions{MaxDegreeOfParallelism=Jpegli.Workers},(path,state)=>{
                 if(cancel){state.Stop();return;}
                 try{
                     long n=new FileInfo(path).Length;
@@ -150,9 +151,10 @@ class Desktop:Form {
                     lock(sync){last=Path.GetDirectoryName(result);before+=n;after+=bytes;}
                 }catch(Exception e){Interlocked.Increment(ref errors);Jpegli.Log("FEHLER "+path+"  "+e.Message);}
                 int count=Interlocked.Increment(ref done);
-                BeginInvoke((Action)delegate{progress.Value=Math.Max(progress.Value,count);if(!cancel)feedback.Text=progress.Value+" / "+files.Length+"   ·   "+Path.GetFileName(path);});
+                BeginInvoke((Action)delegate{progress.Value=Math.Max(progress.Value,count);if(!cancel)feedback.Text=progress.Value+" / "+files.Length+"   ·   "+(progress.Value/Math.Max(.01,elapsed.Elapsed.TotalSeconds)).ToString("0.0")+" Bilder/s   ·   "+Path.GetFileName(path);});
             }));
-            feedback.Text=(cancel?"Gestoppt   ·   ":"")+(done-errors)+" / "+files.Length+" fertig   ·   "+SizeText(before)+" → "+SizeText(after)+(errors>0?"   ·   "+errors+" Fehler, siehe Protokoll":"")+(paths.Length>files.Length?"   ·   "+(paths.Length-files.Length)+" ignoriert":"");
+            elapsed.Stop();
+            feedback.Text=(cancel?"Gestoppt   ·   ":"")+(done-errors)+" / "+files.Length+" fertig   ·   "+elapsed.Elapsed.TotalSeconds.ToString("0.0")+" s   ·   "+SizeText(before)+" → "+SizeText(after)+(errors>0?"   ·   "+errors+" Fehler, siehe Protokoll":"")+(paths.Length>files.Length?"   ·   "+(paths.Length-files.Length)+" ignoriert":"");
         }catch(Exception e){feedback.Text=e.Message;}
         finally{
             busy=false;stop.Visible=false;drop.Enabled=true;showFolder.Enabled=Directory.Exists(last);
@@ -160,3 +162,4 @@ class Desktop:Form {
         }
     }
 }
+
