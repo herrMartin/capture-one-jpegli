@@ -56,6 +56,26 @@ for name in "JPEGli" "JPEGli Export";do
   cp JPEGli "$app/Contents/MacOS/"
   res="$app/Contents/Resources"
   cp obj/tools/cjpegli "$res/"
+  # Include Homebrew's optional image readers with the app, with relative paths.
+  mkdir -p "$app/Contents/Frameworks"
+  while IFS= read -r dep; do
+    lib=$(basename "$dep")
+    case "$lib" in
+      libgif*.dylib) license=jxl/third_party/giflib/COPYING ;;
+      libjpeg*.dylib) license=jxl/third_party/libjpeg-turbo/LICENSE.md ;;
+      *) echo "Unexpected dependency $lib";exit 1 ;;
+    esac
+    dest="$app/Contents/Frameworks/$lib"
+    cp -L "$dep" "$dest"
+    chmod u+w "$dest"
+    install_name_tool -id "@loader_path/$lib" "$dest"
+    install_name_tool -change "$dep" "@loader_path/../Frameworks/$lib" "$res/cjpegli"
+    if [[ -f "$license" ]]; then cp "$license" "$res/LICENSE-$lib"; fi
+    prefix=$(dirname "$(dirname "$dep")")
+    find -L "$prefix" -maxdepth 1 -type f \( -name 'COPYING*' -o -name 'LICENSE*' -o -name 'README.ijg' \) | while read -r notice;do cp "$notice" "$res/$lib-$(basename "$notice")";done
+    codesign --force --sign - "$dest"
+  done < <(otool -L "$res/cjpegli" | awk '/^\t\/(opt\/homebrew|usr\/local)\//{print $1}')
+  codesign --force --sign - "$res/cjpegli"
   cp -R exif/lib exif/exiftool exif/README "$res/"
   cp jxl/LICENSE "$res/LICENSE.libjxl"
   find jxl/third_party -name 'LICENSE*' -type f | while read -r f; do cp "$f" "$res/$(echo "$f" | tr / _)";done

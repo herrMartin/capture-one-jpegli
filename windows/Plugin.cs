@@ -1,0 +1,50 @@
+using System;
+using System.IO;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Collections.Concurrent;
+using PhaseOne.Plugin;
+
+public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
+    const string ActionId="local.c1jpegli.export";
+    public IEnumerable<PluginAction> GetOpenWithActions(IDictionary<string,int> files,OpenWithPluginRole role) {
+        if(role!=OpenWithPluginRole.OpenWithPluginRoleOpenOriginal)
+            yield return new PluginAction("JPEGli Export",ActionId);
+    }
+    public IEnumerable<FileHandlingPluginTask> GetTasks(PluginAction a,IEnumerable<string> paths) {
+        var list=paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if(list.Length>0)yield return new FileHandlingPluginTask(Guid.NewGuid(),a,list);
+    }
+    public PluginActionOpenWithResult StartOpenWithTask(FileHandlingPluginTask task,ReportProgress progress) {
+        if(task.PluginAction.Identifier!=ActionId)throw new PluginException("JPEGli: unbekannte Aktion.");
+        int q=Jpegli.Quality;
+        var errors=new ConcurrentQueue<string>();
+        var paths=task.Files.ToArray();
+        Jpegli.Log("Start Q"+q+"  "+paths.Length+" TIFF");
+        int count=0; object sync=new object();
+        Parallel.ForEach(paths,new ParallelOptions{MaxDegreeOfParallelism=3},p=>{
+            try {Jpegli.Export(p,q,true);}
+            catch(Exception e){Jpegli.Log("FEHLER "+p+"  "+e.ToString());errors.Enqueue(Path.GetFileName(p)+" – "+e.Message);}
+            lock(sync){count++;if(progress!=null)try{progress(count,paths.Length,"JPEGli  "+count+" / "+paths.Length);}catch{}}
+        });
+        if(!errors.IsEmpty) throw new PluginException("JPEGli: "+errors.Count+" Fehler. "+errors.First()+"  Details im JPEGli-Exportprotokoll.");
+        return new PluginActionOpenWithResult(true){SupressNotifications=true};
+    }
+    public IEnumerable<ElementsGroup> GetSettings() {
+        return new[]{new ElementsGroup("options","JPEGli Export",new Element[]{
+            new TextItem("quality","Qualität (1 bis 100)"){Value=Jpegli.Quality.ToString(),InformativeText="90 ist der Startwert. Kleinere Werte ergeben meist kleinere Dateien."},
+            new ButtonItem("open","Qualitätsregler und Protokoll öffnen")
+        })};
+    }
+    public bool UpdateSettings(string id,object value) {
+        int n;
+        if(id!="quality" || !int.TryParse(Convert.ToString(value),out n) || n<1 || n>100)return false;
+        Jpegli.Quality=n;return true;
+    }
+    public bool HandleEvent(SettingsEvent e,Item i) {
+        if(i.Id!="open")return false;
+        Process.Start(Path.Combine(Jpegli.Home,"JPEGli.exe")); return true;
+    }
+}

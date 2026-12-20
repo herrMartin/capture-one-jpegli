@@ -1,0 +1,9 @@
+windows/build-*/
+windows/cache/
+windows/*.exe
+mac/build/
+.DS_Store
+*.log
+*.pdb
+PhaseOne.Plugin.dll
+

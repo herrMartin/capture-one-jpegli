@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<settings>
+  <id>local.c1jpegli</id>
+  <name>JPEGli Export</name>
+  <description>Erstellt aus 8-Bit-TIFFs des JPEGli-Rezepts progressive JPEGs. Qualität 1–100, Standard 90.</description>
+  <supportUrl>https://github.com/libjxl/libjxl</supportUrl>
+  <manufacturer>Lokales Exportmodul</manufacturer>
+  <version>1.0.0</version>
+  <entryPoint>C1JpegliPlugin</entryPoint>
+</settings>

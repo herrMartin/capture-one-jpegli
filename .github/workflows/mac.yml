@@ -21,4 +21,21 @@ jobs:
           name: JPEGli-Apple-Silicon
           path: mac/build/JPEGli-Apple-Silicon.zip
           if-no-files-found: error
+  beta:
+    if: github.repository == 'herrMartin/capture-one-jpegli' && github.ref == 'refs/heads/main'
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: JPEGli-Apple-Silicon
+      - name: Publish Apple Silicon beta if this tag is unused
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view v1.1.0-beta.1 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v1.1.0-beta.1 JPEGli-Apple-Silicon.zip --prerelease -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "JPEGli 1.1 · Windows & Apple Silicon Beta" --notes "JPEGli for TIFF and JPEG. Choose standalone or add Capture One integration. Capture One uses a temporary lossless TIFF. On macOS, configure the Open With recipe once as described in the README. Unsigned Windows beta and ad-hoc signed macOS beta without notarization. Test on copies before processing a full session."
+          fi
 
