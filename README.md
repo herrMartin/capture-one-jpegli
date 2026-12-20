@@ -8,7 +8,7 @@ Komprimiere TIFFs und JPEGs mit JPEGli. Ziehe Bilder ins Fenster oder nutze den 
 
 | Plattform | Fertiger Installer | Versionshinweise |
 | --- | --- | --- |
-| Windows x64 | **[Windows-Installer herunterladen (.exe, 13,5 MB)](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.1.0-beta.1/JPEGli-Setup-Windows.exe)** | [Windows](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.1.0-beta.1) |
+| Windows x64 | **[Windows-Installer herunterladen (.exe, 13,8 MB)](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.1.1-beta.1/JPEGli-Setup-Windows-1.1.1.exe)** | [Windows](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.1.1-beta.1) |
 | macOS 13+ · Apple Silicon | **[Mac-Installer herunterladen (.zip, 17,1 MB)](https://github.com/herrMartin/capture-one-jpegli/releases/download/v1.1.0-beta.1/JPEGli-Apple-Silicon.zip)** | [macOS](https://github.com/herrMartin/capture-one-jpegli/releases/tag/v1.1.0-beta.1) |
 
 Die Programme sind fertig kompiliert. Wähle dein System und lade direkt die EXE oder das ZIP herunter. [English instructions](#english)
@@ -17,7 +17,7 @@ Die Programme sind fertig kompiliert. Wähle dein System und lade direkt die EXE
 
 Beide Installer bieten **Nur App** und **App + Capture One** an. Für die Standalone-App brauchst du weder Capture One noch XnView. Die Installation gilt nur für dein Benutzerkonto.
 
-- **Windows x64** · JPEGli-Setup-Windows.exe öffnen. Bei der zweiten Option vorher Capture One beenden. Das Plug-in setzt Capture One 16.9 im Standardpfad und den Rezeptordner Recipes165 voraus. Starte Capture One vorher einmal. Die App ist im Startmenü unter „JPEGli für Capture One“ zu finden. Zur Deinstallation denselben Installer erneut öffnen. Die Deinstallation entfernt auch das mitgelieferte JPEGli-Rezept. Geänderte Rezepte vorher unter einem anderen Namen sichern.
+- **Windows x64** · JPEGli-Setup-Windows-1.1.1.exe öffnen. Bei der zweiten Option vorher Capture One beenden. Das Plug-in setzt Capture One 16.9 im Standardpfad und den Rezeptordner Recipes165 voraus. Starte Capture One vorher einmal. Die App ist im Startmenü unter „JPEGli für Capture One“ zu finden. Zur Deinstallation denselben Installer erneut öffnen. Die Deinstallation entfernt auch das mitgelieferte JPEGli-Rezept. Geänderte Rezepte vorher unter einem anderen Namen sichern.
 - **Mac mit Apple Silicon** · Ab macOS 13, arm64. JPEGli-Apple-Silicon.zip entpacken und JPEGli Setup öffnen. Ziel ist der Programme-Ordner im Benutzerverzeichnis. Die zweite Option installiert zusätzlich „JPEGli Export“ für „Öffnen mit“. Zum Entfernen beide Apps in den Papierkorb legen und das eigene Rezept entfernen. Die Windows-Datei ist unsigniert. Die Mac-Apps sind ad hoc signiert und nicht von Apple notarisiert. Betriebssysteme können den Start blockieren.
 
 ## Bilder komprimieren
