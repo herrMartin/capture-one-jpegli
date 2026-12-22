@@ -10,6 +10,16 @@ internal static class ShellMenu {
     const string server=@"Software\Classes\CLSID\"+Id;
     const string verb=@"Software\Classes\*\shell\JPEGli.Export";
     [DllImport("shell32.dll")]static extern void SHChangeNotify(int what,uint flags,IntPtr a,IntPtr b);
+    public static void UpdateLabel(){
+        using(var key=Registry.CurrentUser.OpenSubKey(verb,true)){
+            if(key==null)return;
+            using(var target=key.OpenSubKey("DropTarget")){
+                if(target==null||!Id.Equals(target.GetValue("CLSID") as string,StringComparison.OrdinalIgnoreCase))return;
+            }
+            key.SetValue("",Lang.T("Mit JPEGli exportieren"));
+        }
+        SHChangeNotify(0x08000000,0,IntPtr.Zero,IntPtr.Zero);
+    }
     public static void Register(string app,bool add){
         var user=Registry.CurrentUser;
         string exe=Path.Combine(app,"JPEGli.exe"),dll=Path.Combine(app,Library);
@@ -20,7 +30,7 @@ internal static class ShellMenu {
                 k.SetValue("ThreadingModel","Apartment");
             }
             using(var k=user.CreateSubKey(verb)){
-                k.SetValue("","Mit JPEGli exportieren");
+                k.SetValue("",Lang.T("Mit JPEGli exportieren"));
                 k.SetValue("Icon","\""+exe+"\",0");
                 k.SetValue("MultiSelectModel","Player");
                 k.SetValue("AppliesTo",String.Join(" OR ",new[]{"jpg","jpeg","png","tif","tiff","webp"}.Select(x=>"System.FileExtension:=\"."+x+"\"")));
@@ -49,14 +59,14 @@ internal static class Explorer {
     public static string[] Read(string[] args){
         long value;int chars;
         if(args.Length!=3||!long.TryParse(args[1],out value)||value<=0||!int.TryParse(args[2],out chars)||chars<=0||chars>16777216)
-            throw new IOException("Die Dateiauswahl ist ungültig.");
+            throw new IOException(Lang.T("Die Dateiauswahl ist ungültig."));
         IntPtr h=new IntPtr(value);
         IntPtr p=MapViewOfFile(h,4,0,0,(UIntPtr)(chars*2));
-        if(p==IntPtr.Zero)throw new IOException("Die Dateiauswahl konnte nicht geladen werden.");
+        if(p==IntPtr.Zero)throw new IOException(Lang.T("Die Dateiauswahl konnte nicht geladen werden."));
         try{
             SetHandleInformation(h,1,0);
             string raw=Marshal.PtrToStringUni(p,chars);
-            if(raw.Length!=chars||raw[chars-1]!='\0')throw new IOException("Unvollständige Auswahl.");
+            if(raw.Length!=chars||raw[chars-1]!='\0')throw new IOException(Lang.T("Unvollständige Auswahl."));
             return raw.Split(new[]{'\0'},StringSplitOptions.RemoveEmptyEntries);
         }finally{UnmapViewOfFile(p);CloseHandle(h);}
     }

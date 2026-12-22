@@ -19,7 +19,7 @@ internal static class Jpegli {
             if(!File.Exists(Config)) return 90;
             int n;
             if(!int.TryParse(File.ReadAllText(Config).Trim(),out n) || n<1 || n>100)
-                throw new Exception("Bitte die JPEGli-Qualität neu einstellen (1 bis 100).");
+                throw new Exception(Lang.T("Bitte die JPEGli-Qualität neu einstellen (1 bis 100)."));
             return n;
         }
         set {
@@ -60,7 +60,7 @@ internal static class Jpegli {
         bool wide=src.Format==PixelFormats.Rgb48;
         if(!wide && src.Format!=PixelFormats.Rgb24 && src.Format!=PixelFormats.Bgr24 &&
            src.Format!=PixelFormats.Bgr32 && src.Format!=PixelFormats.Gray8 && src.Format!=PixelFormats.Gray16)
-            throw new Exception("Bitte ein RGB-Bild ohne Transparenz wählen. Format war "+src.Format);
+            throw new Exception(Lang.T("Bitte ein RGB-Bild ohne Transparenz wählen. Format war ")+src.Format);
         if(!wide && src.Format!=PixelFormats.Rgb24) src=new FormatConvertedBitmap(src,PixelFormats.Rgb24,null,0);
         Run(Path.Combine(Home,"cjpegli.exe"),"- "+Path.GetFileName(temp)+" -q "+q+" -p 2 --chroma_subsampling=444 --quiet",Path.GetDirectoryName(temp),delegate(Stream s) {
             var header=Encoding.ASCII.GetBytes("P6\n"+w+" "+h+"\n255\n");
@@ -111,11 +111,11 @@ internal static class Jpegli {
                 bool ok=false;
                 for(;;){
                     string s=output.ReadLine();
-                    if(s==null)throw new IOException("ExifTool wurde vorzeitig beendet.");
+                    if(s==null)throw new IOException(Lang.T("ExifTool wurde vorzeitig beendet."));
                     if(s==end)break;
                     if(s==status+"0")ok=true;
                 }
-                if(!ok)throw new IOException("ExifTool konnte die Metadaten nicht übernehmen.");
+                if(!ok)throw new IOException(Lang.T("ExifTool konnte die Metadaten nicht übernehmen."));
             }
         }
         public void Dispose(){
@@ -146,7 +146,7 @@ internal static class Jpegli {
         string tool=Path.Combine(Home,@"ExifTool\exiftool.exe");
         if(!File.Exists(tool)) tool=@"C:\exiftool\exiftool.exe";
         if(!File.Exists(tool)) tool=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"XnViewMP\AddOn\exiftool.exe");
-        if(!File.Exists(tool)) throw new FileNotFoundException("ExifTool fehlt.");
+        if(!File.Exists(tool)) throw new FileNotFoundException(Lang.T("ExifTool fehlt."));
         return tool;
     }
     static void Metadata(string source,string temp) {
@@ -195,12 +195,12 @@ internal static class Jpegli {
     static void Verify(string path,int w,int h,byte[] profile,bool fullDecode) {
         using(var fs=File.OpenRead(path)) {
             fs.Seek(-2,SeekOrigin.End);
-            if(fs.ReadByte()!=255 || fs.ReadByte()!=217) throw new IOException("Unvollständiges JPEG.");
+            if(fs.ReadByte()!=255 || fs.ReadByte()!=217) throw new IOException(Lang.T("Unvollständiges JPEG."));
             fs.Position=0;
             var frame=new JpegBitmapDecoder(fs,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.None).Frames[0];
-            if(frame.PixelWidth!=w || frame.PixelHeight!=h) throw new IOException("Bildmaße stimmen nicht überein.");
+            if(frame.PixelWidth!=w || frame.PixelHeight!=h) throw new IOException(Lang.T("Bildmaße stimmen nicht überein."));
             byte[] icc=Profile(frame);
-            if(profile!=null && (icc==null || !profile.SequenceEqual(icc))) throw new IOException("ICC-Profil konnte nicht bestätigt werden.");
+            if(profile!=null && (icc==null || !profile.SequenceEqual(icc))) throw new IOException(Lang.T("ICC-Profil konnte nicht bestätigt werden."));
             // Before replacing or removing a file always verify every pixel.
             if(!fullDecode)return;
             // Strict, full-resolution decode for larger images. The encoder's
@@ -230,8 +230,8 @@ internal static class Jpegli {
     }
     public static string[] Targets(string file,Options o,string folder,string suffix,bool replace){
         var src=new FileInfo(file);
-        if(suffix.IndexOfAny(Path.GetInvalidFileNameChars())>=0)throw new IOException("Ungültiges Zeichen im Namenszusatz.");
-        if(replace && !String.IsNullOrEmpty(folder))throw new IOException("Ersetzen ist nur im Originalordner möglich.");
+        if(suffix.IndexOfAny(Path.GetInvalidFileNameChars())>=0)throw new IOException(Lang.T("Ungültiges Zeichen im Namenszusatz."));
+        if(replace && !String.IsNullOrEmpty(folder))throw new IOException(Lang.T("Ersetzen ist nur im Originalordner möglich."));
         string stem=Path.Combine(String.IsNullOrEmpty(folder)?src.Directory.FullName:Path.GetFullPath(folder),Path.GetFileNameWithoutExtension(src.Name)+suffix);
         bool original=replace&&suffix.Length==0;
         var list=new List<string>();
@@ -259,7 +259,7 @@ internal static class Jpegli {
             byte[] b=r.ReadBytes(4);
             long n=((long)b[0]<<24)+(b[1]<<16)+(b[2]<<8)+b[3];
             uint id=r.ReadUInt32();
-            if(id==0x4c546361)throw new IOException("Animiertes PNG übersprungen.");
+            if(id==0x4c546361)throw new IOException(Lang.T("Animiertes PNG übersprungen."));
             if(id==0x54414449)break;
             input.Position+=n+4;
         }
@@ -273,7 +273,7 @@ internal static class Jpegli {
             if(!replace){
                 string stem=Path.Combine(Path.GetDirectoryName(files[0]),Path.GetFileNameWithoutExtension(files[0]));
                 for(int n=1;files.Any(p=>File.Exists(p)||Directory.Exists(p));n++){
-                    if(n>9999)throw new IOException("Kein freier Name im Zielordner.");
+                    if(n>9999)throw new IOException(Lang.T("Kein freier Name im Zielordner."));
                     for(int i=0;i<files.Length;i++)files[i]=stem+" ("+n+")"+Path.GetExtension(files[i]);
                 }
             }
@@ -284,21 +284,21 @@ internal static class Jpegli {
     public static string[] ProcessFile(string file,Options o,string folder,string suffix,bool replace,bool recipe,bool cleanup) {
         o.Validate();
         var src=new FileInfo(file);
-        if(!src.Exists||!Supported(file))throw new IOException("Keine lesbare TIFF-, PNG-, WebP- oder JPEG-Datei.");
+        if(!src.Exists||!Supported(file))throw new IOException(Lang.T("Keine lesbare TIFF-, PNG-, WebP- oder JPEG-Datei."));
         string ext=src.Extension.ToLowerInvariant();
         bool jpeg=ext==".jpg"||ext==".jpeg",web=ext==".webp",png=ext==".png";
         if(recipe && ((ext!=".tif"&&ext!=".tiff")||src.Directory.Name!=Stage||src.Directory.Parent==null||
             (src.Attributes&FileAttributes.ReparsePoint)!=0||(src.Directory.Attributes&FileAttributes.ReparsePoint)!=0))
-            throw new IOException("Nur TIFFs aus dem Rezeptordner "+Stage+" werden verarbeitet.");
+            throw new IOException(Lang.T("Nur TIFFs aus dem Rezeptordner ")+Stage+Lang.T(" werden verarbeitet."));
         if(recipe)folder=src.Directory.Parent.FullName;
         string[] files=Targets(src.FullName,o,folder,suffix,replace);
         int same=Array.FindIndex(files,s=>s.Equals(src.FullName,StringComparison.OrdinalIgnoreCase));
         if(replace){
             if((src.Attributes&(FileAttributes.ReadOnly|FileAttributes.ReparsePoint))!=0 || src.FullName.StartsWith(@"\\") ||
                new DriveInfo(Path.GetPathRoot(src.FullName)).DriveType!=DriveType.Fixed)
-                throw new IOException("Ersetzen ist nur für beschreibbare Dateien auf lokalen Festplatten verfügbar.");
+                throw new IOException(Lang.T("Ersetzen ist nur für beschreibbare Dateien auf lokalen Festplatten verfügbar."));
             for(int i=0;i<files.Length;i++)if(i!=same&&(File.Exists(files[i])||Directory.Exists(files[i])))
-                throw new IOException("Ziel existiert bereits. Original bleibt erhalten.");
+                throw new IOException(Lang.T("Ziel existiert bereits. Original bleibt erhalten."));
         }
         string dest=Path.GetDirectoryName(files[0]);
         string[] temp=files.Select(p=>Path.Combine(dest,"c1jpegli-"+Guid.NewGuid().ToString("N")+Path.GetExtension(p).ToLowerInvariant())).ToArray();
@@ -318,11 +318,11 @@ internal static class Jpegli {
                     if(jpeg)decoder=new JpegBitmapDecoder(input,flags,cache);
                     else if(png)decoder=new PngBitmapDecoder(input,flags,cache);
                     else decoder=new TiffBitmapDecoder(input,flags,cache);
-                    if(decoder.Frames.Count!=1)throw new IOException("Mehrseitiges Bild übersprungen.");
+                    if(decoder.Frames.Count!=1)throw new IOException(Lang.T("Mehrseitiges Bild übersprungen."));
                     frame=decoder.Frames[0];w=frame.PixelWidth;h=frame.PixelHeight;
                     rotated=o.Resize&&Rotated(frame);profile=Profile(frame);
                     if(frame.Format==PixelFormats.Cmyk32 || (profile!=null&&profile.Length>=20&&Encoding.ASCII.GetString(profile,16,4)!="RGB "))
-                        throw new IOException("Bitte zuerst in sRGB umwandeln.");
+                        throw new IOException(Lang.T("Bitte zuerst in sRGB umwandeln."));
                 }
                 o.Dimensions(w,h,rotated,out tw,out th);
                 bool scale=w!=tw||h!=th,full=replace||cleanup;
@@ -349,18 +349,18 @@ internal static class Jpegli {
             }
             if(replace){
                 src.Refresh();
-                if(!src.Exists||src.Length!=length||src.LastWriteTimeUtc!=time)throw new IOException("Quelldatei geändert. Ersetzen abgebrochen.");
-                if(!files.All(File.Exists))throw new IOException("Ausgabe fehlt. Original bleibt erhalten.");
+                if(!src.Exists||src.Length!=length||src.LastWriteTimeUtc!=time)throw new IOException(Lang.T("Quelldatei geändert. Ersetzen abgebrochen."));
+                if(!files.All(File.Exists))throw new IOException(Lang.T("Ausgabe fehlt. Original bleibt erhalten."));
                 if(same>=0){
                     string backup=Path.Combine(dest,Path.GetFileNameWithoutExtension(src.Name)+"-Original-"+Guid.NewGuid().ToString("N").Substring(0,10)+src.Extension);
                     File.Replace(temp[same],src.FullName,backup);
-                    try{Recycle(backup);}catch(Exception e){throw new IOException("Sicherung prüfen: "+backup,e);}
+                    try{Recycle(backup);}catch(Exception e){throw new IOException(Lang.T("Sicherung prüfen: ")+backup,e);}
                 }else Recycle(src.FullName);
             }
             if(recipe&&cleanup){
                 src.Refresh();
                 if(src.Exists&&src.Length==length&&src.LastWriteTimeUtc==time&&files.All(File.Exists))
-                    try{src.Delete();}catch(Exception e){Log("TIFF bleibt erhalten: "+e.Message);}
+                    try{src.Delete();}catch(Exception e){Log(Lang.T("TIFF bleibt erhalten: ")+e.Message);}
             }
             Log("OK "+(o.Jpg?"JPG "+o.Q+" ":"")+(o.Web?"WebP "+(o.Lossless?"lossless":o.WebQuality.ToString())+" ":"")+String.Join(" | ",files));
             return files;

@@ -28,7 +28,7 @@ internal static class WebP {
     static readonly DecodeFn decode;
     static readonly FreeFn free;
     static WebP(){
-        if(!Environment.Is64BitProcess)throw new PlatformNotSupportedException("WebP benötigt einen 64-Bit-Prozess.");
+        if(!Environment.Is64BitProcess)throw new PlatformNotSupportedException(Lang.T("WebP benötigt einen 64-Bit-Prozess."));
         library=LoadLibraryEx(Path.Combine(Jpegli.Home,@"WebP\libwebp-7.dll"),IntPtr.Zero,0x900);
         if(library==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
         encode=Api<EncodeFn>("WebPEncodeBGRA");lossless=Api<LosslessFn>("WebPEncodeLosslessBGRA");
@@ -39,7 +39,7 @@ internal static class WebP {
         try{
             ulong n=(o.Lossless?lossless(p.Data,p.W,p.H,4*p.W,out output):
                 encode(p.Data,p.W,p.H,4*p.W,o.WebQuality,out output)).ToUInt64();
-            if(n==0||output==IntPtr.Zero)throw new IOException("WebP konnte nicht erstellt werden.");
+            if(n==0||output==IntPtr.Zero)throw new IOException(Lang.T("WebP konnte nicht erstellt werden."));
             using(var f=new FileStream(dest,FileMode.CreateNew,FileAccess.Write)){
                 byte[] block=new byte[131072];
                 for(int pos=0;pos<checked((int)n);){
@@ -53,18 +53,18 @@ internal static class WebP {
         profile=null;rotated=false;
         var r=new BinaryReader(file);
         if(r.ReadUInt32()!=0x46464952||r.ReadUInt32()+8L!=file.Length||r.ReadUInt32()!=0x50424557)
-            throw new IOException("Unvollständige WebP-Datei.");
+            throw new IOException(Lang.T("Unvollständige WebP-Datei."));
         while(file.Position<file.Length){
             uint id=r.ReadUInt32(),n=r.ReadUInt32();
             long end=file.Position+n+(n&1);
-            if(end>file.Length)throw new IOException("Ungültiger WebP-Block.");
-            if(id==0x4d494e41||id==0x464d4e41)throw new IOException("Animiertes WebP übersprungen.");
-            if(id==0x50434349){if(n>16777216)throw new IOException("ICC-Profil zu groß.");profile=r.ReadBytes((int)n);}
+            if(end>file.Length)throw new IOException(Lang.T("Ungültiger WebP-Block."));
+            if(id==0x4d494e41||id==0x464d4e41)throw new IOException(Lang.T("Animiertes WebP übersprungen."));
+            if(id==0x50434349){if(n>16777216)throw new IOException(Lang.T("ICC-Profil zu groß."));profile=r.ReadBytes((int)n);}
             if(id==0x46495845)rotated=ExifRotated(r.ReadBytes((int)Math.Min(n,65536u)));
             file.Position=end;
         }
         file.Position=0;byte[] first=r.ReadBytes(64);file.Position=0;
-        if(info(first,(UIntPtr)first.Length,out w,out h)==0)throw new IOException("Ungültige WebP-Datei.");
+        if(info(first,(UIntPtr)first.Length,out w,out h)==0)throw new IOException(Lang.T("Ungültige WebP-Datei."));
     }
     static bool ExifRotated(byte[] b){
         int start=b.Length>=6&&b[0]==69&&b[1]==120?6:0;
@@ -80,18 +80,18 @@ internal static class WebP {
     }
     public static Pixels Decode(Stream file,int w,int h){
         file.Position=0;
-        if(file.Length>536870912)throw new IOException("WebP-Datei zu groß.");
+        if(file.Length>536870912)throw new IOException(Lang.T("WebP-Datei zu groß."));
         var data=new BinaryReader(file).ReadBytes((int)file.Length);
         var p=new Pixels(w,h);
         if(decode(data,(UIntPtr)data.Length,p.Data,(UIntPtr)p.Data.Length,4*w)==IntPtr.Zero)
-            throw new IOException("Fehler beim Dekodieren der WebP-Datei.");
+            throw new IOException(Lang.T("Fehler beim Dekodieren der WebP-Datei."));
         return p;
     }
     public static void Verify(string dest,int w,int h,byte[] profile,bool full){
         using(var f=File.OpenRead(dest)){
             int a,b;byte[] icc;bool rotated;Read(f,out a,out b,out icc,out rotated);
-            if(w!=a||h!=b)throw new IOException("Unerwartete WebP-Bildmaße.");
-            if(profile!=null&&(icc==null||!profile.SequenceEqual(icc)))throw new IOException("WebP-ICC-Profil fehlt oder ist verändert.");
+            if(w!=a||h!=b)throw new IOException(Lang.T("Unerwartete WebP-Bildmaße."));
+            if(profile!=null&&(icc==null||!profile.SequenceEqual(icc)))throw new IOException(Lang.T("WebP-ICC-Profil fehlt oder ist verändert."));
             if(full)Decode(f,w,h);
         }
     }

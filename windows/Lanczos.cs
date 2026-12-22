@@ -11,9 +11,9 @@ internal sealed class Options {
     public string Formats { get{return Jpg?(Web?"JPG + WebP":"JPG"):"WebP";} }
     static string Config { get{return Path.Combine(Jpegli.Home,"Export-v2.txt");} }
     public void Validate(){
-        if(!Jpg&&!Web)throw new IOException("Bitte JPG oder WebP wählen.");
+        if(!Jpg&&!Web)throw new IOException(Lang.T("Bitte JPG oder WebP wählen."));
         if(Q<1||Q>100||WebQuality<0||WebQuality>100||Size<1||Size>65535||Direction<0||Direction>2)
-            throw new IOException("Ungültige Einstellungen. Bitte die Werte in der App neu speichern.");
+            throw new IOException(Lang.T("Ungültige Einstellungen. Bitte die Werte in der App neu speichern."));
     }
     public void Save(){
         Validate();Jpegli.Quality=Q;
@@ -39,7 +39,7 @@ internal sealed class Options {
         int max=Web?16383:65535;
         double x=Math.Max(1,Math.Floor(w*scale+.5)),y=Math.Max(1,Math.Floor(h*scale+.5));
         if(x>max||y>max||x*y>160000000L || (long)w*h>160000000L)
-            throw new IOException("Bild zu groß. Maximal "+max+" px pro Ausgabeseite und 160 MP pro Bild.");
+            throw new IOException(Lang.T("Bild zu groß. Maximal ")+max+Lang.T(" px pro Ausgabeseite und 160 MP pro Bild."));
         tw=(int)x;th=(int)y;
     }
 }

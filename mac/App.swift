@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import Darwin
 
 let project=URL(string:"https://github.com/herrMartin/capture-one-jpegli")!
-let version=(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2.0")+" Beta 1"
+let version=(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2.1")+" Beta 1"
 let accent=Color(red:0.14,green:0.72,blue:0.68)
 let types:[UTType]=[.jpeg,.tiff,.png,.webP]
 
@@ -28,12 +28,20 @@ enum Log {
 }
 
 final class Model: ObservableObject {
+    @Published var english=Language.english
+    func setLanguage(_ useEnglish:Bool) {
+        Language.english=useEnglish
+        Language.save()
+        english=useEnglish
+        status=tr("Sprache gespeichert.","Language saved.")
+        (NSApp.delegate as? Delegate)?.refreshMenus()
+    }
     @Published var options=Settings.load()
     @Published var mode=0
     @Published var tail="-JPEGli"
     @Published var add=true
     @Published var folder:URL?
-    @Published var status=bridge ? "Warte auf TIFFs aus Capture One …":"Bereit für TIFF, JPG, PNG und WebP."
+    @Published var status=bridge ? tr("Warte auf TIFFs aus Capture One …","Waiting for TIFFs from Capture One …"):tr("Bereit für TIFF, JPG, PNG und WebP.","Ready for TIFF, JPG, PNG and WebP.")
     @Published var busy=false
     @Published var progress=0.0
     @Published var selection=[URL]()
@@ -46,7 +54,7 @@ final class Model: ObservableObject {
     var enabled:Bool {options.jpg || options.web}
 
     func save(){
-        do {try options.save();status="Formate, Qualität und Bildgröße für App und Capture One gespeichert."}
+        do {try options.save();status=tr("Formate, Qualität und Bildgröße für App und Capture One gespeichert.","Formats, quality and image size saved for the app and Capture One.")}
         catch {status=error.localizedDescription}
     }
     func choose(){
@@ -58,12 +66,12 @@ final class Model: ObservableObject {
         guard !busy,!bridge else {return}
         let p=NSOpenPanel()
         p.allowedContentTypes=types;p.allowsMultipleSelection=true
-        p.prompt="Exportieren"
+        p.prompt=tr("Exportieren","Export")
         if p.runModal() == .OK {start(p.urls)}
     }
     func receive(_ urls:[URL]){
         let inputs=urls.filter{$0.isFileURL && allowed.contains($0.pathExtension.lowercased())}
-        guard !inputs.isEmpty else {status="Keine unterstützten Bilder ausgewählt.";return}
+        guard !inputs.isEmpty else {status=tr("Keine unterstützten Bilder ausgewählt.","No supported images selected.");return}
         if bridge {
             incoming+=inputs
             scheduled?.cancel()
@@ -73,39 +81,41 @@ final class Model: ObservableObject {
         } else {
             var known=Set(selection.map{$0.path})
             selection+=inputs.filter{known.insert($0.path).inserted}
-            if !busy {status="Auswahl prüfen und Export starten. \(selection.first?.lastPathComponent ?? "")"}
+            if !busy {status=tr("Auswahl prüfen und Export starten. ","Review the selection and start the export. ")+(selection.first?.lastPathComponent ?? "")}
         }
     }
     private func flush(){
         guard !busy,!incoming.isEmpty else {return}
         let files=incoming;incoming=[]
+        Language.english=Language.read()
+        english=Language.english
         options=Settings.load()
         start(files)
     }
     func stop(){
-        batch?.stop();stopping=true;status="Laufende Bilder werden noch abgeschlossen …"
+        batch?.stop();stopping=true;status=tr("Laufende Bilder werden noch abgeschlossen …","Finishing images already in progress …")
     }
     func start(_ urls:[URL]){
         if busy {receive(urls);return}
         var seen=Set<String>()
         let files=urls.filter{$0.isFileURL && allowed.contains($0.pathExtension.lowercased()) && seen.insert($0.path).inserted}
-        guard !files.isEmpty else {status="Keine unterstützten Bilder ausgewählt.";return}
+        guard !files.isEmpty else {status=tr("Keine unterstützten Bilder ausgewählt.","No supported images selected.");return}
         let dir = !bridge && mode==1 ? folder:nil
-        if !bridge && mode==1 && dir==nil {status="Bitte einen Zielordner wählen.";return}
+        if !bridge && mode==1 && dir==nil {status=tr("Bitte einen Zielordner wählen.","Select an output folder.");return}
         let job=Job(settings:options,folder:dir,suffix:bridge ? "":suffix,replace:!bridge && mode==2,export:bridge)
         do {try job.preflight(files)} catch {status=error.localizedDescription;return}
         if job.replace {
             let alert=NSAlert()
             alert.alertStyle = .warning
-            alert.messageText="\(files.count) Original(e) durch \(options.title) ersetzen?"
-            alert.informativeText="\(files[0].lastPathComponent) → "+job.targets(files[0]).map{$0.lastPathComponent}.joined(separator:" + ")+"\n\nErst nach Prüfung aller Ausgaben pro Bild wandert das Original in den Papierkorb. Bittiefe, Transparenz, Ebenen und Details können verloren gehen. JPG hinterlegt Transparenz weiß."
-            alert.addButton(withTitle:"Abbrechen")
-            alert.addButton(withTitle:"Ersetzen")
+            alert.messageText=tr("\(files.count) Original(e) durch \(options.title) ersetzen?","Replace \(files.count) original(s) with \(options.title)?")
+            alert.informativeText="\(files[0].lastPathComponent) → "+job.targets(files[0]).map{$0.lastPathComponent}.joined(separator:" + ")+tr("\n\nErst nach Prüfung aller Ausgaben pro Bild wandert das Original in den Papierkorb. Bittiefe, Transparenz, Ebenen und Details können verloren gehen. JPG hinterlegt Transparenz weiß.","\n\nEach original moves to the Trash only after all of its outputs have been verified. Bit depth, transparency, layers and detail can be lost. JPEG flattens transparency onto white.")
+            alert.addButton(withTitle:tr("Abbrechen","Cancel"))
+            alert.addButton(withTitle:tr("Ersetzen","Replace"))
             guard alert.runModal() == .alertSecondButtonReturn else {return}
         }
         let current=Batch()
         selection=[];batch=current;busy=true;stopping=false;progress=0;last=nil
-        status="Starte \(files.count) Bilder …"
+        status=tr("Starte \(files.count) Bilder …","Starting \(files.count) images …")
         let start=ProcessInfo.processInfo.systemUptime
         DispatchQueue.global(qos:.userInitiated).async {
             current.run(files,job){count,name in
@@ -114,16 +124,16 @@ final class Model: ObservableObject {
                 DispatchQueue.main.async {
                     guard !self.stopping else {return}
                     self.progress=Double(count)/Double(files.count)
-                    self.status="\(count) / \(files.count)  ·  \(speed) Bilder/s  ·  \(name)"
+                    self.status=tr("\(count) / \(files.count)  ·  \(speed) Bilder/s  ·  \(name)","\(count) / \(files.count)  ·  \(speed) images/s  ·  \(name)")
                 }
             }
             let t=String(format:"%.1f",ProcessInfo.processInfo.systemUptime-start)
             let bytes=ByteCountFormatter()
             let n=current.count-current.errors.count
-            let summary=(current.cancelled ? "Gestoppt  ·  ":"")+"\(n) / \(files.count) fertig  ·  \(t) s  ·  "+bytes.string(fromByteCount:current.bytesIn)+" → "+bytes.string(fromByteCount:current.bytesOut)
+            let summary=(current.cancelled ? tr("Gestoppt  ·  ","Stopped  ·  "):"")+tr("\(n) / \(files.count) fertig  ·  \(t) s  ·  ","\(n) / \(files.count) complete  ·  \(t) s  ·  ")+bytes.string(fromByteCount:current.bytesIn)+" → "+bytes.string(fromByteCount:current.bytesOut)
             Log.append(job.settings.title+"   "+summary+"\n"+current.errors.joined(separator:"\n"))
             DispatchQueue.main.async {
-                self.status=summary+(current.errors.isEmpty ? "":"\n\(current.errors.count) Fehler  ·  "+current.errors[0])
+                self.status=summary+(current.errors.isEmpty ? "":tr("\n\(current.errors.count) Fehler  ·  ","\n\(current.errors.count) errors  ·  ")+current.errors[0])
                 self.last=current.last;self.batch=nil;self.busy=false;self.stopping=false
                 if bridge {self.flush()}
             }
@@ -143,19 +153,19 @@ struct FormatCard:View {
                 HStack {
                     Toggle(title,isOn:$on).toggleStyle(.checkbox).font(.headline)
                     Spacer()
-                    if web {Toggle("Verlustfrei",isOn:$lossless).toggleStyle(.checkbox).disabled(!on)}
-                    else {Button("Standard 90"){value=90}.controlSize(.small).disabled(!on)}
+                    if web {Toggle(tr("Verlustfrei","Lossless"),isOn:$lossless).toggleStyle(.checkbox).disabled(!on)}
+                    else {Button(tr("Standard 90","Default 90")){value=90}.controlSize(.small).disabled(!on)}
                 }
                 HStack(spacing:8) {
                     Slider(value:Binding(get:{Double(value)},set:{value=Int($0.rounded())}),in:Double(range.lowerBound)...100,step:1)
-                        .accessibilityLabel(title+" Qualität")
-                    TextField("Qualität",value:$value,format:.number.grouping(.never))
+                        .accessibilityLabel(title+tr(" Qualität"," quality"))
+                    TextField(tr("Qualität","Quality"),value:$value,format:.number.grouping(.never))
                         .monospacedDigit().multilineTextAlignment(.trailing).frame(width:46)
-                    Stepper("Qualität",value:$value,in:range).labelsHidden()
+                    Stepper(tr("Qualität","Quality"),value:$value,in:range).labelsHidden()
                 }.disabled(!on || (web && lossless))
                 HStack {
-                    Text("Kleinere Datei");Spacer()
-                    Text(web && lossless ? "Verlustfrei aktiv":"Mehr Details")
+                    Text(tr("Kleinere Datei","Smaller file"));Spacer()
+                    Text(web && lossless ? tr("Verlustfrei aktiv","Lossless enabled"):tr("Mehr Details","More detail"))
                 }.font(.caption).foregroundStyle(.secondary)
             }.padding(9)
         }
@@ -169,25 +179,25 @@ struct MainView:View {
         GroupBox {
             VStack(alignment:.leading,spacing:10) {
                 HStack {
-                    Toggle("Größe ändern",isOn:$model.options.resize).toggleStyle(.checkbox).font(.headline)
+                    Toggle(tr("Größe ändern","Resize"),isOn:$model.options.resize).toggleStyle(.checkbox).font(.headline)
                     Text("Lanczos-3").foregroundStyle(.secondary)
                     Spacer()
-                    Toggle("Gammakorrektur",isOn:$model.options.gamma).toggleStyle(.checkbox).disabled(!model.options.resize)
+                    Toggle(tr("Gammakorrektur","Gamma correction"),isOn:$model.options.gamma).toggleStyle(.checkbox).disabled(!model.options.resize)
                 }
                 HStack(spacing:9) {
-                    Picker("Vorgabe",selection:$model.options.axis){
-                        Text("Breite").tag(0);Text("Höhe").tag(1)
+                    Picker(tr("Vorgabe","Dimension"),selection:$model.options.axis){
+                        Text(tr("Breite","Width")).tag(0);Text(tr("Höhe","Height")).tag(1)
                     }.labelsHidden().pickerStyle(.segmented).frame(width:154)
-                    TextField("Pixel",value:$model.options.size,format:.number.grouping(.never))
+                    TextField(tr("Pixel","Pixels"),value:$model.options.size,format:.number.grouping(.never))
                         .multilineTextAlignment(.trailing).monospacedDigit().frame(width:80)
-                    Stepper("Pixel",value:$model.options.size,in:1...65535).labelsHidden()
+                    Stepper(tr("Pixel","Pixels"),value:$model.options.size,in:1...65535).labelsHidden()
                     Text("px").foregroundStyle(.secondary)
                     Spacer()
-                    Picker("Skalierung",selection:$model.options.direction){
-                        Text("Nur verkleinern").tag(0);Text("Nur vergrößern").tag(1);Text("Vergrößern und verkleinern").tag(2)
+                    Picker(tr("Skalierung","Scaling"),selection:$model.options.direction){
+                        Text(tr("Nur verkleinern","Reduce only")).tag(0);Text(tr("Nur vergrößern","Enlarge only")).tag(1);Text(tr("Vergrößern und verkleinern","Enlarge and reduce")).tag(2)
                     }.labelsHidden().frame(width:226)
                 }.disabled(!model.options.resize)
-                Text(model.options.resize ? (model.options.axis==0 ? "Die Höhe":"Die Breite")+" wird proportional berechnet.":"Originalgröße beibehalten.")
+                Text(model.options.resize ? (model.options.axis==0 ? tr("Die Höhe","Height"):tr("Die Breite","Width"))+tr(" wird proportional berechnet."," adjusts proportionally."):tr("Originalgröße beibehalten.","Keep original size."))
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(9)
         }
@@ -196,21 +206,21 @@ struct MainView:View {
         GroupBox {
             VStack(alignment:.leading,spacing:10) {
                 HStack {
-                    Text("Speicherort").font(.headline)
+                    Text(tr("Speicherort","Destination")).font(.headline)
                     Spacer()
-                    Picker("Speicherort",selection:$model.mode){
-                        Text("Neben Original").tag(0);Text("Eigener Ordner").tag(1);Text("Original ersetzen").tag(2)
+                    Picker(tr("Speicherort","Destination"),selection:$model.mode){
+                        Text(tr("Neben Original","Next to original")).tag(0);Text(tr("Eigener Ordner","Custom folder")).tag(1);Text(tr("Original ersetzen","Replace original")).tag(2)
                     }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:510)
                 }
                 if model.mode==1 {
-                    HStack {Text(model.folder?.path ?? "Kein Ziel gewählt").lineLimit(1).truncationMode(.middle);Spacer();Button("Ordner wählen …"){model.choose()}}
+                    HStack {Text(model.folder?.path ?? tr("Kein Ziel gewählt","No folder selected")).lineLimit(1).truncationMode(.middle);Spacer();Button(tr("Ordner wählen …","Choose folder …")){model.choose()}}
                 }
-                if model.mode==2 {Text("Originale erst nach Rückfrage und Prüfung ersetzen.").foregroundStyle(.orange)}
+                if model.mode==2 {Text(tr("Originale erst nach Rückfrage und Prüfung ersetzen.","Replace originals only after confirmation and verification.")).foregroundStyle(.orange)}
                 HStack {
-                    Toggle("Namenszusatz",isOn:$model.add).toggleStyle(.checkbox)
+                    Toggle(tr("Namenszusatz","Filename suffix"),isOn:$model.add).toggleStyle(.checkbox)
                     TextField("-JPEGli",text:$model.tail).disabled(!model.add).frame(width:150)
                     Spacer()
-                    Text(model.options.formats.map{"Foto"+model.suffix+"."+$0}.joined(separator:"  +  ")).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(model.options.formats.map{tr("Foto","Photo")+model.suffix+"."+$0}.joined(separator:"  +  ")).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             }.padding(9)
         }
@@ -221,9 +231,9 @@ struct MainView:View {
         }) {
             VStack(spacing:6){
                 Image(systemName:model.selection.isEmpty ? "square.and.arrow.down":"photo.stack").font(.title2)
-                Text(model.selection.isEmpty ? "Bilder ablegen oder auswählen":"\(model.selection.count) Bilder exportieren")
+                Text(model.selection.isEmpty ? tr("Bilder ablegen oder auswählen","Drop images here or choose files"):tr("\(model.selection.count) Bilder exportieren","Export \(model.selection.count) images"))
                     .font(.headline)
-                Text(model.selection.isEmpty ? "TIFF, JPG, PNG und WebP":model.options.title)
+                Text(model.selection.isEmpty ? tr("TIFF, JPG, PNG und WebP","TIFF, JPG, PNG and WebP"):model.options.title)
                     .font(.caption).foregroundStyle(.secondary)
             }
             .foregroundStyle(accent).frame(maxWidth:.infinity,minHeight:88,maxHeight:.infinity)
@@ -247,8 +257,13 @@ struct MainView:View {
                     Text("Version "+version).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if !bridge {
+                    Picker("Language / Sprache", selection:Binding(get:{model.english},set:model.setLanguage)){
+                        Text("Deutsch").tag(false);Text("English").tag(true)
+                    }.labelsHidden().frame(width:114).disabled(model.busy)
+                }
                 Link(destination:project){Label("GitHub",systemImage:"arrow.up.right.square")}
-                Button("Protokoll"){Log.open()}
+                Button(tr("Protokoll","Log")){Log.open()}
             }
             if !bridge {
                 VStack(spacing:12) {
@@ -262,21 +277,21 @@ struct MainView:View {
                 }.disabled(model.busy)
             } else {
                 Text("Capture One   ·   "+model.options.title).font(.headline)
-                Text("Temporäre TIFFs aus "+stage).foregroundStyle(.secondary)
+                Text(tr("Temporäre TIFFs aus ","Temporary TIFFs from ")+stage).foregroundStyle(.secondary)
             }
             ProgressView(value:model.progress).progressViewStyle(.linear)
-            Text(model.enabled ? model.status:"Bitte JPG oder WebP auswählen.").lineLimit(2).truncationMode(.middle).font(.callout)
+            Text(model.enabled ? model.status:tr("Bitte JPG oder WebP auswählen.","Select JPG or WebP.")).lineLimit(2).truncationMode(.middle).font(.callout)
             HStack {
-                Button("Ziel im Finder zeigen"){if let dir=model.last {NSWorkspace.shared.open(dir)}}.disabled(model.last==nil)
+                Button(tr("Ziel im Finder zeigen","Show in Finder")){if let dir=model.last {NSWorkspace.shared.open(dir)}}.disabled(model.last==nil)
                 Spacer()
                 if model.busy {
-                    Button("Anhalten"){model.stop()}.disabled(model.stopping)
+                    Button(tr("Anhalten","Stop")){model.stop()}.disabled(model.stopping)
                 } else if !bridge {
-                    if !model.selection.isEmpty {Button("Auswahl leeren"){model.selection=[];model.status="Bereit."}}
-                    Button("Einstellungen speichern"){model.save()}.keyboardShortcut("s").buttonStyle(.borderedProminent).disabled(!model.enabled)
+                    if !model.selection.isEmpty {Button(tr("Auswahl leeren","Clear selection")){model.selection=[];model.status=tr("Bereit.","Ready.")}}
+                    Button(tr("Einstellungen speichern","Save settings")){model.save()}.keyboardShortcut("s").buttonStyle(.borderedProminent).disabled(!model.enabled)
                 }
             }
-        }.padding(20).tint(accent).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+        }.padding(20).environment(\.locale,Locale(identifier:model.english ? "en":"de")).tint(accent).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
     }
 }
 
@@ -285,24 +300,33 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate,NSToolbarDe
     var window:NSWindow!
     func applicationWillFinishLaunching(_ notification:Notification){
         if !bridge {NSApp.servicesProvider=self}
+        refreshMenus();createWindow()
+    }
+    func refreshMenus(){
+        for item in window?.toolbar?.items ?? [] {
+            if item.itemIdentifier.rawValue=="photos" {item.label=tr("Bilder öffnen","Open images")}
+            if item.itemIdentifier.rawValue=="folder" {item.label=tr("Zielordner","Destination")}
+        }
         let menu=NSMenu()
         let main=NSMenu()
         let app=NSMenuItem()
         menu.addItem(app);app.submenu=main
-        main.addItem(withTitle:"Über JPEGli",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
+        main.addItem(withTitle:tr("Über JPEGli","About JPEGli"),action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
         main.addItem(.separator())
-        main.addItem(withTitle:"JPEGli ausblenden",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
-        main.addItem(withTitle:"JPEGli beenden",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
-        let file=NSMenu(title:"Ablage"), item=NSMenuItem()
+        main.addItem(withTitle:tr("JPEGli ausblenden","Hide JPEGli"),action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
+        main.addItem(withTitle:tr("JPEGli beenden","Quit JPEGli"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        let file=NSMenu(title:tr("Ablage","File")), item=NSMenuItem()
         menu.addItem(item);item.submenu=file
-        if !bridge {file.addItem(withTitle:"Bilder öffnen …",action:#selector(openFiles),keyEquivalent:"o").target=self}
-        file.addItem(withTitle:"Fenster schließen",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
-        let edits=NSMenu(title:"Bearbeiten"),edit=NSMenuItem()
+        if !bridge {file.addItem(withTitle:tr("Bilder öffnen …","Open images …"),action:#selector(openFiles),keyEquivalent:"o").target=self}
+        file.addItem(withTitle:tr("Fenster schließen","Close window"),action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+        let edits=NSMenu(title:tr("Bearbeiten","Edit")),edit=NSMenuItem()
         menu.addItem(edit);edit.submenu=edits
-        for (s,key,action) in [("Ausschneiden","x","cut:"),("Kopieren","c","copy:"),("Einsetzen","v","paste:"),("Alles auswählen","a","selectAll:")] {
+        for (s,key,action) in [(tr("Ausschneiden","Cut"),"x","cut:"),(tr("Kopieren","Copy"),"c","copy:"),(tr("Einsetzen","Paste"),"v","paste:"),(tr("Alles auswählen","Select all"),"a","selectAll:")] {
             edits.addItem(withTitle:s,action:NSSelectorFromString(action),keyEquivalent:key)
         }
         NSApp.mainMenu=menu
+    }
+    func createWindow(){
         let hosting=NSHostingController(rootView:MainView(model:model))
         let w=NSWindow(contentViewController:hosting)
         w.styleMask=[.titled,.resizable,.closable,.miniaturizable]
@@ -328,7 +352,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate,NSToolbarDe
     func toolbar(_ toolbar:NSToolbar,itemForItemIdentifier id:NSToolbarItem.Identifier,willBeInsertedIntoToolbar flag:Bool)->NSToolbarItem? {
         let photo=id.rawValue=="photos"
         let item=NSToolbarItem(itemIdentifier:id)
-        item.label=photo ? "Bilder öffnen":"Zielordner"
+        item.label=photo ? tr("Bilder öffnen","Open images"):tr("Zielordner","Destination")
         item.image=NSImage(systemSymbolName:photo ? "photo.on.rectangle":"folder",accessibilityDescription:item.label)
         item.target=self;item.action=photo ? #selector(openFiles):#selector(chooseFolder)
         return item
@@ -348,7 +372,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate,NSToolbarDe
         let paths=board.propertyList(forType:NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String] ?? []
         let files=urls.isEmpty ? paths.map{URL(fileURLWithPath:$0)}:urls
         guard files.contains(where:{allowed.contains($0.pathExtension.lowercased())}) else {
-            error.pointee="Keine unterstützten Bilder ausgewählt.";return
+            error.pointee=tr("Keine unterstützten Bilder ausgewählt.","No supported images selected.") as NSString;return
         }
         model.receive(files);show()
     }

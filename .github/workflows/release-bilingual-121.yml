@@ -1,0 +1,71 @@
+name: Publish verified bilingual installers
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-bilingual-121.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'herrMartin/capture-one-jpegli'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WIN: JPEGli-Setup-Windows-1.2.1.exe
+      MAC: JPEGli-Apple-Silicon-1.2.1.zip
+      WHASH: 4ac4fe579718a943346ea45c25cca6155885cae54b115a074579c23b8756f13c
+      MHASH: 7d7e9f1c4900650b362641eb5124ffd103f9a07ef1643f12af3e32a43f8f6376
+    steps:
+      - name: Fetch and verify both tested files
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/ae0642ef1f36d6bda8e8b10e06d2e9afa1e25f21" -H "Accept: application/vnd.github.raw+json" > "$WIN"
+          test "$(gh run view 50947467021 --json conclusion --jq .conclusion)" = success
+          gh run download 50947467021 --name JPEGli-Apple-Silicon
+          echo "$WHASH  $WIN" | sha256sum --check
+          echo "$MHASH  $MAC" | sha256sum --check
+          unzip -tq "$MAC"
+      - name: Publish both prereleases and check the public downloads
+        run: |
+          set -euo pipefail
+          cat > windows.md <<'END'
+          ## English
+          Download **JPEGli-Setup-Windows-1.2.1.exe**. Close JPEGli and Capture One before updating. Choose **App only** or **App + Capture One**. This Windows x64 beta is unsigned.
+
+          Choose **English** or **Deutsch** next to GitHub. JPEGli remembers your choice. In Explorer, right-click your images and select **Show more options → Export with JPEGli**. Export JPG, WebP or both with separate quality settings and optional proportional Lanczos-3 resizing.
+
+          Capture One writes a temporary TIFF to `_C1-JPEGli-TIFF`. Keep that folder for temporary files only. Try copies before replacing originals.
+
+          ## Deutsch
+          **JPEGli-Setup-Windows-1.2.1.exe** herunterladen. JPEGli und Capture One vor dem Update schließen. Wähle **Nur App** oder **App + Capture One**. Diese Windows-x64-Beta ist unsigniert.
+
+          Neben GitHub kannst du **Deutsch** oder **English** auswählen. JPEGli merkt sich deine Wahl. Bilder im Explorer markieren und per Rechtsklick **Weitere Optionen anzeigen → Mit JPEGli exportieren** wählen. JPG, WebP oder beides mit eigenen Qualitätswerten und optionaler proportionaler Lanczos-3-Skalierung exportieren.
+
+          Capture One schreibt ein temporäres TIFF in `_C1-JPEGli-TIFF`. Bewahre dort keine Originale auf. Teste zuerst mit Kopien.
+          END
+          cat > macos.md <<'END'
+          ## English
+          **Apple Silicon · macOS 13 or later**. Extract **JPEGli-Apple-Silicon-1.2.1.zip**. Close JPEGli and JPEGli Export before updating. Open JPEGli Setup and choose **App only** or **App + Capture One**. This beta is ad hoc signed and not notarized by Apple. macOS may block it.
+
+          Choose **English** or **Deutsch** next to GitHub. In Finder use **Services → Export with JPEGli** or **Open With → JPEGli**. Use ⌘O to open images and ⌘S to save formats, quality and proportional resizing. JPG and WebP can share one Lanczos-3 resize. The [automated test](https://github.com/herrMartin/capture-one-jpegli/actions/runs/50947467021) covers both outputs and the Finder service. Capture One itself was not tested.
+
+          For Capture One, create an 8-bit sRGB TIFF recipe using `_C1-JPEGli-TIFF` and **Open With → JPEGli Export**. Keep the subfolder exclusively for temporary TIFFs.
+
+          ## Deutsch
+          **Apple Silicon · ab macOS 13**. **JPEGli-Apple-Silicon-1.2.1.zip** entpacken. JPEGli und JPEGli Export vor dem Update schließen. JPEGli Setup öffnen und **Nur App** oder **App + Capture One** wählen. Diese Beta ist ad hoc signiert und nicht von Apple notarisiert. macOS kann den Start blockieren.
+
+          Neben GitHub wählst du **Deutsch** oder **English**. Verwende im Finder **Dienste → Mit JPEGli exportieren** oder **Öffnen mit → JPEGli**. ⌘O öffnet Bilder, ⌘S speichert Formate, Qualität und Bildgröße. JPG und WebP teilen sich eine Lanczos-3-Skalierung. Der [automatisierte Test](https://github.com/herrMartin/capture-one-jpegli/actions/runs/50947467021) prüft beide Ausgaben und den Finder-Dienst. Ein Test in Capture One selbst steht aus.
+
+          Für Capture One ein TIFF-Rezept mit 8 Bit, sRGB, Unterordner `_C1-JPEGli-TIFF` und **Öffnen mit → JPEGli Export** anlegen. Den Unterordner ausschließlich für temporäre TIFFs verwenden.
+          END
+          publish() {
+            local tag="$1-v1.2.1-beta.1"
+            gh release create "$tag" "$2" --target "$GITHUB_SHA" --prerelease --latest=false --title "JPEGli · $3 · 1.2.1 Beta 1" --notes-file "$1.md"
+            gh release download "$tag" --pattern "$2" --dir verify
+            echo "$4  verify/$2" | sha256sum --check
+          }
+          publish windows "$WIN" "Windows x64" "$WHASH"
+          publish macos "$MAC" "Mac · Apple Silicon" "$MHASH"

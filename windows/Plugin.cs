@@ -18,7 +18,8 @@ public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
         if(list.Length>0)yield return new FileHandlingPluginTask(Guid.NewGuid(),a,list);
     }
     public PluginActionOpenWithResult StartOpenWithTask(FileHandlingPluginTask task,ReportProgress progress) {
-        if(task.PluginAction.Identifier!=ActionId)throw new PluginException("JPEGli: unbekannte Aktion.");
+        if(task.PluginAction.Identifier!=ActionId)throw new PluginException(Lang.T("JPEGli: unbekannte Aktion."));
+        Lang.English=Lang.Read();
         var o=Options.Load();
         var errors=new ConcurrentQueue<string>();
         var paths=task.Files.ToArray();
@@ -26,16 +27,17 @@ public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
         int count=0; object sync=new object();
         Parallel.ForEach(paths,new ParallelOptions{MaxDegreeOfParallelism=Jpegli.Workers},p=>{
             try {Jpegli.ProcessFile(p,o,null,"",false,true,true);}
-            catch(Exception e){Jpegli.Log("FEHLER "+p+"  "+e.ToString());errors.Enqueue(Path.GetFileName(p)+" – "+e.Message);}
+            catch(Exception e){Jpegli.Log(Lang.T("FEHLER ")+p+"  "+e.ToString());errors.Enqueue(Path.GetFileName(p)+" – "+e.Message);}
             lock(sync){count++;if(progress!=null)try{progress(count,paths.Length,"JPEGli  "+count+" / "+paths.Length);}catch{}}
         });
-        if(!errors.IsEmpty) throw new PluginException("JPEGli: "+errors.Count+" Fehler. "+errors.First()+"  Details im JPEGli-Exportprotokoll.");
+        if(!errors.IsEmpty) throw new PluginException("JPEGli: "+errors.Count+Lang.T(" Fehler. ")+errors.First()+Lang.T("  Details im JPEGli-Exportprotokoll."));
         return new PluginActionOpenWithResult(true){SupressNotifications=true};
     }
     public IEnumerable<ElementsGroup> GetSettings() {
+        Lang.English=Lang.Read();
         return new[]{new ElementsGroup("options","JPEGli Export",new Element[]{
-            new TextItem("quality","JPG-Qualität (1 bis 100)"){Value=Jpegli.Quality.ToString(),InformativeText="90 ist der Startwert. Kleinere Werte ergeben meist kleinere Dateien."},
-            new ButtonItem("open","JPG, WebP und Bildgröße einstellen")
+            new TextItem("quality",Lang.T("JPG-Qualität (1 bis 100)")){Value=Jpegli.Quality.ToString(),InformativeText=Lang.T("90 ist der Startwert. Kleinere Werte ergeben meist kleinere Dateien.")},
+            new ButtonItem("open",Lang.T("JPG, WebP und Bildgröße einstellen"))
         })};
     }
     public bool UpdateSettings(string id,object value) {

@@ -96,6 +96,15 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try expect(replaced[0].path==replace.path,"replace")
         for f in replaced {try verify(f,360,225,true)}
         print("QA protected input, dual replacement, metadata and Capture One temporary TIFF OK")
+        for useEnglish in [true,false] {
+            Language.english=useEnglish
+            var invalid=Settings()
+            invalid.jpg=false
+            do {try invalid.validate();throw Problem("Accepted empty settings")} catch {
+                try expect(error.localizedDescription==(useEnglish ? "Select at least one output format.":"Wähle mindestens ein Ausgabeformat."),"language")
+            }
+        }
+        print("QA localized validation OK")
         let urls=[png,jpg,tif]
         let app=NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -132,7 +141,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
             batch.run(items,job){_,_ in}
             let elapsed=ProcessInfo.processInfo.systemUptime-start
             try expect(batch.count==items.count && batch.errors.isEmpty,"parallel \(batch.errors)")
-            print("BENCH 1.2.0 \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
+            print("BENCH 1.2.1 \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
         }
         let big=root.appendingPathComponent("Large.tif")
         try makeImage(big,6000,4000,.tiff)

@@ -44,13 +44,13 @@ Copy-Item "$build\meta\exiftool-13.69_64" -Destination "$app\ExifTool" -Recurse
 Rename-Item -LiteralPath "$app\ExifTool\exiftool(-k).exe" -NewName exiftool.exe
 Copy-Item manifest.xml,..\Icon.png -Destination $plugin
 Copy-Item Recipe.xml -Destination "$recipes\JPEGli – sRGB.xml"
-& "$fw\csc.exe" @common /t:library "/r:$assembly" "/out:$plugin\C1JPEGli.dll" Core.cs Lanczos.cs WebP.cs Plugin.cs
+& "$fw\csc.exe" @common /t:library "/r:$assembly" "/out:$plugin\C1JPEGli.dll" Lang.cs Core.cs Lanczos.cs WebP.cs Plugin.cs
 if($LASTEXITCODE){throw 'Plugin'}
 $ui=@('/t:winexe','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/win32icon:JPEGli.ico','/resource:..\Icon.png,Logo.png')
-& "$fw\csc.exe" @common @ui "/out:$app\JPEGli.exe" Core.cs Lanczos.cs WebP.cs Desktop.cs Explorer.cs
+& "$fw\csc.exe" @common @ui "/out:$app\JPEGli.exe" Lang.cs Core.cs Lanczos.cs WebP.cs Desktop.cs Explorer.cs
 if($LASTEXITCODE){throw 'App'}
 [IO.Compression.ZipFile]::CreateFromDirectory("$build\files","$build\payload.zip")
-& "$fw\csc.exe" @common @ui /r:Microsoft.CSharp.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$build\payload.zip,payload.zip" /out:JPEGli-Setup-Windows.exe /define:SETUP Setup.cs Explorer.cs
+& "$fw\csc.exe" @common @ui /r:Microsoft.CSharp.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$build\payload.zip,payload.zip" /out:JPEGli-Setup-Windows.exe /define:SETUP Lang.cs Setup.cs Explorer.cs
 if($LASTEXITCODE){throw 'Installer'}
 Get-FileHash JPEGli-Setup-Windows.exe
 
