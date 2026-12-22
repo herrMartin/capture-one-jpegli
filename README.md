@@ -2,14 +2,14 @@
 
 # JPEGli for Windows and Apple Silicon
 
-Ziehe Bilder ins Fenster oder nutze den Export aus Capture One. Windows unterstützt JPG und WebP als Ausgabe, macOS unterstützt JPG. Die App verarbeitet deine Fotos lokal.
+Ziehe Bilder ins Fenster oder nutze den Export aus Capture One. Wähle JPG, WebP oder beides auf Windows und macOS. Die App verarbeitet deine Fotos lokal.
 
 ## Downloads
 
 | Plattform | Fertiger Installer | Versionshinweise |
 | --- | --- | --- |
 | Windows x64 | **[Windows-Installer herunterladen (.exe, 14,2 MB)](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.2.0-beta.1/JPEGli-Setup-Windows-1.2.0.exe)** | [Windows](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.2.0-beta.1) |
-| macOS 13+ · Apple Silicon | **[Mac-Installer herunterladen (.zip, 17,1 MB)](https://github.com/herrMartin/capture-one-jpegli/releases/download/v1.1.0-beta.1/JPEGli-Apple-Silicon.zip)** | [macOS](https://github.com/herrMartin/capture-one-jpegli/releases/tag/v1.1.0-beta.1) |
+| macOS 13+ · Apple Silicon | **[Mac-Installer herunterladen (.zip, 17,6 MB)](https://github.com/herrMartin/capture-one-jpegli/releases/download/macos-v1.2.0-beta.1/JPEGli-Apple-Silicon-1.2.0.zip)** | [macOS](https://github.com/herrMartin/capture-one-jpegli/releases/tag/macos-v1.2.0-beta.1) |
 
 Die Programme sind fertig kompiliert. Wähle dein System und lade direkt die EXE oder das ZIP herunter. [English instructions](#english)
 
@@ -18,16 +18,16 @@ Die Programme sind fertig kompiliert. Wähle dein System und lade direkt die EXE
 Beide Installer bieten **Nur App** und **App + Capture One** an. Für die Standalone-App brauchst du weder Capture One noch XnView. Die Installation gilt nur für dein Benutzerkonto.
 
 - **Windows x64** · JPEGli und Capture One vor dem Update schließen und JPEGli-Setup-Windows-1.2.0.exe öffnen. Das Plug-in setzt Capture One 16.9 im Standardpfad und den Rezeptordner Recipes165 voraus. Starte Capture One vorher einmal. Die App ist im Startmenü unter „JPEGli für Capture One“ zu finden. Zur Deinstallation denselben Installer erneut öffnen. Die Deinstallation entfernt auch das mitgelieferte JPEGli-Rezept. Geänderte Rezepte vorher unter einem anderen Namen sichern.
-- **Mac mit Apple Silicon** · Ab macOS 13, arm64. JPEGli-Apple-Silicon.zip entpacken und JPEGli Setup öffnen. Ziel ist der Programme-Ordner im Benutzerverzeichnis. Die zweite Option installiert zusätzlich „JPEGli Export“ für „Öffnen mit“. Zum Entfernen beide Apps in den Papierkorb legen und das eigene Rezept entfernen. Die Windows-Datei ist unsigniert. Die Mac-Apps sind ad hoc signiert und nicht von Apple notarisiert. Betriebssysteme können den Start blockieren.
+- **Mac mit Apple Silicon** · Ab macOS 13, arm64. JPEGli und JPEGli Export vor dem Update schließen. JPEGli-Apple-Silicon-1.2.0.zip entpacken und JPEGli Setup öffnen. Ziel ist der Programme-Ordner im Benutzerverzeichnis. Die zweite Option installiert zusätzlich „JPEGli Export“ für „Öffnen mit“. Zum Entfernen beide Apps in den Papierkorb legen und das eigene Rezept entfernen. Die Windows-Datei ist unsigniert. Die Mac-Apps sind ad hoc signiert und nicht von Apple notarisiert. Betriebssysteme können den Start blockieren.
 
 ## Bilder komprimieren
 
 <img src="Windows.png" alt="JPEGli unter Windows mit Qualitätsregler, Zielauswahl und Drag-and-drop" width="780">
 
 
-### Windows 1.2.0 Beta 1
+### Windows und macOS 1.2.0 Beta 1
 
-1. **Eingabe** per Drag-and-drop, Dateiauswahl oder Rechtsklick. Markiere im Explorer JPG, JPEG, PNG, TIFF, TIF oder WebP und wähle **Weitere Optionen anzeigen → Mit JPEGli exportieren**. Du kannst mehrere Bilder gemeinsam übergeben. Prüfe die Anzahl und starte den Export über die große Schaltfläche. Beim direkten Ablegen in der leeren App beginnt der Auftrag sofort.
+1. **Eingabe** per Drag-and-drop, Dateiauswahl oder Rechtsklick. Markiere JPG, JPEG, PNG, TIFF, TIF oder WebP. Wähle im Windows-Explorer **Weitere Optionen anzeigen → Mit JPEGli exportieren** oder im Finder **Dienste → Mit JPEGli exportieren**. Du kannst mehrere Bilder gemeinsam übergeben. Prüfe die Anzahl und starte den Export über die große Schaltfläche. Beim direkten Ablegen in der leeren App beginnt der Auftrag sofort.
 2. **Formate** lassen sich einzeln aktivieren. Sind beide Häkchen gesetzt, entstehen pro Bild ein JPG und ein WebP mit gleichem Basisnamen. JPG nutzt JPEGli mit Qualität 1–100. WebP hat einen eigenen Regler von 0 bis 100 und die Option **Verlustfrei**. Auch JPG 100 und WebP 100 sind verlustbehaftet. Die verlustfreie WebP-Kompression bezieht sich auf die fertig skalierten 8-Bit-Pixel.
 3. **Größe ändern** mit Lanczos-3. Wähle Breite oder Höhe in Pixeln. Die andere Seite passt sich proportional an. Aus 3.000 × 2.000 Pixeln werden bei 1.080 Pixel Breite 1.080 × 720 Pixel. Wähle nur Verkleinern, nur Vergrößern oder beides. Die optionale Gammakorrektur nutzt die sRGB-Kennlinie. Bei zwei Formaten skaliert die App das Bild nur einmal.
 4. **Einstellungen speichern** übernimmt Formate, Qualitätswerte und Skalierung für die App und den nächsten Capture-One-Auftrag. Anfangs ist nur JPG aktiv und die Originalgröße bleibt erhalten. Die App merkt sich keine Erlaubnis zum Überschreiben.
@@ -35,9 +35,12 @@ Beide Installer bieten **Nur App** und **App + Capture One** an. Für die Standa
 
 Die Explorer-Erweiterung wird für das aktuelle Benutzerkonto mit beiden Installationsvarianten eingerichtet. Die Übertragung der Dateinamen erfolgt über einen gemeinsamen Speicherbereich. Bei einer Deinstallation kann eine noch von Explorer geladene Bibliothek im Programmordner verbleiben. Der Menüeintrag wird entfernt.
 
-### macOS 1.1.0 Beta 1
+### Auf dem Mac
 
-Nutze RGB-TIFFs oder JPEGs ohne Transparenz. Stelle die JPEGli-Qualität von 1 bis 100 ein und speichere den Wert für künftige Exporte. Der WebP-Export, das neue Größenwerkzeug und der Explorer-Befehl gehören zur Windows-Version.
+- **Finder** · Markiere eine oder mehrere Bilddateien. Im Kontextmenü unter „Dienste“ findest du **Mit JPEGli exportieren**. Das System kann den Dienst ausblenden. Als zweiter Weg steht **Öffnen mit → JPEGli** bereit. Für den manuellen Export die normale App auswählen.
+- **Tastatur** · ⌘O öffnet die Bildauswahl, ⌘S speichert die Einstellungen. Die Fenstergröße bleibt beim nächsten Start erhalten.
+- **Verarbeitung** · Apples [vImage](https://developer.apple.com/documentation/accelerate/applying-geometric-transforms-to-images) skaliert mit Lanczos-3. Der WebP-Encoder läuft direkt in der App. Die App begrenzt die gleichzeitigen Aufträge nach Prozessorkernen und Bildgröße. Die Gammakorrektur eignet sich für sRGB-Material und benötigt zusätzlichen Speicher.
+- **Protokoll** · Die App schreibt Ergebnisse und Fehler lokal in `~/Library/Logs/JPEGli.log` bzw. `~/Library/Logs/JPEGli-Export.log`. Fehler können Dateinamen enthalten.
 
 ### Speicherort und Originale
 
@@ -53,22 +56,22 @@ EXIF, IPTC, XMP und eingebettete ICC-Profile werden mit ExifTool übernommen, so
 
 **Windows** · Im Exportfenster nur „JPEGli – sRGB“ aktivieren. Der Basisordner ist das Ziel für JPG und/oder WebP. Unterordner, Format und „Öffnen mit“ unverändert lassen. Stelle die Qualität in der App ein und speichere sie. Das Plug-in verarbeitet die TIFFs automatisch. Der Regler ist zusätzlich über die Plug-in-Einstellungen erreichbar.
 
-**Mac** · Einmal ein Exportrezept mit TIFF, 8 Bit, sRGB, ohne Ebenen und dem festen Unterordner `_C1-JPEGli-TIFF` anlegen. Unter „Öffnen mit“ die installierte **JPEGli Export.app** wählen. Über die normale JPEGli-App die Qualität speichern und den Exporthelfer vor dem nächsten Export ggf. neu starten.
+**Mac** · Einmal ein Exportrezept mit TIFF, 8 Bit, sRGB, ohne Ebenen und dem festen Unterordner `_C1-JPEGli-TIFF` anlegen. Unter „Öffnen mit“ die installierte **JPEGli Export.app** wählen. In der normalen JPEGli-App die gewünschten Formate, Qualitätswerte und Bildgröße speichern. Der Helfer liest die Einstellungen vor jedem Stapel ein.
 
 Der Unterordner ist ausschließlich für Zwischenbilder reserviert. Lege dort keine Originale ab. Die Integration speichert die Ergebnisse im übergeordneten Ordner und entfernt nach erfolgreicher Prüfung das übergebene temporäre TIFF. Bei Fehlern den Unterordner prüfen. Die Ziel- und Namensoptionen der Standalone-App gelten nur für manuelle Aufträge.
 
 ## English
 
-On Windows, select JPG, TIFF, PNG or WebP files in Explorer, then right-click and choose **Show more options → Mit JPEGli exportieren**. Confirm the selection in the app. Select JPG, WebP or both. Each has a separate quality control. Enable **Verlustfrei** for lossless WebP. **Größe ändern** uses Lanczos-3 to resize proportionally by width or height. Saving also applies these settings to Capture One. macOS remains JPEG-only.
+On Windows, select JPG, TIFF, PNG or WebP files in Explorer, then right-click and choose **Show more options → Mit JPEGli exportieren**. Confirm the selection in the app. Select JPG, WebP or both. Each has a separate quality control. Enable **Verlustfrei** for lossless WebP. **Größe ändern** uses Lanczos-3 to resize proportionally by width or height. Saving also applies these settings to Capture One. On Apple Silicon, choose **Services → Mit JPEGli exportieren** or **Open With → JPEGli** in Finder. Use ⌘O to open images and ⌘S to save settings.
 
-Choose **Nur App** for standalone use or **App + Capture One** for integration. Set quality, choose a destination and drag TIFF or JPEG files into the app. A suffix is optional. Copies get unique names. Replacing originals is lossy and requires confirmation. Work on backups. Embedded metadata may include GPS coordinates.
+Choose **Nur App** for standalone use or **App + Capture One** for integration. Set quality, choose a destination and drag TIFF, JPEG, PNG or WebP files into the app. A suffix is optional. Copies get unique names. Replacing originals is lossy and requires confirmation. Work on backups. Embedded metadata may include GPS coordinates.
 
-**Capture One first writes a temporary lossless TIFF.** On Windows select the JPEGli – sRGB recipe. On macOS create a recipe once using flattened 8-bit RGB TIFF, sRGB, subfolder `_C1-JPEGli-TIFF` and **Open With → JPEGli Export.app**. Reserve that folder for temporary exports. The handler saves JPEGs one level above it and removes the processed TIFF after verification. Save quality in the main app. The Windows installer is unsigned and the macOS build uses ad hoc signing without notarization.
+**Capture One first writes a temporary lossless TIFF.** On Windows select the JPEGli – sRGB recipe. On macOS create a recipe once using flattened 8-bit RGB TIFF, sRGB, subfolder `_C1-JPEGli-TIFF` and **Open With → JPEGli Export.app**. Reserve that folder for temporary exports. The handler saves the selected outputs one level above it and removes the processed TIFF after verification. Save quality in the main app. The Windows installer is unsigned and the macOS build uses ad hoc signing without notarization.
 
 ## Build and verification
 
 - Windows source in windows/. Run build.ps1 with PowerShell on Windows x64, with .NET Framework 4.8, 7-Zip with Zstandard support, Zig 0.14.1 (on PATH or pass -Zig with the executable path) and the local Capture One plug-in SDK assembly. The script checks SHA-256 hashes of the four upstream codec and metadata archives. If a mirror returns HTML, put the official exiftool-13.69_64.zip in windows/cache. The proprietary SDK assembly is never distributed. The setup program copies it locally only when requested.
-- Apple Silicon source in mac/. Run bash mac/build.sh on an arm64 Mac with Xcode tools, CMake and Git. The build checks the pinned source revisions. It requires the system Perl runtime. The optional helper is a separate application. The macOS arm64 build is experimental. No per-chip compatibility certification or end-to-end Capture One test is claimed.
+- Apple Silicon source in mac/. Run bash mac/build.sh on an arm64 Mac with Xcode tools, CMake and Git. The build pins libwebp 1.6.0 and verifies the SHA-256 of the Mac 1.1.0 release used for cjpegli, ExifTool and the bundled licenses. It requires the system Perl runtime. Use RUN_TESTS=1 bash mac/build.sh to run the same synthetic fixtures and timing checks as CI. The optional helper is a separate application. The macOS arm64 build is experimental. No per-chip compatibility certification or end-to-end Capture One test is claimed.
 - Start with one test image. Check color, dimensions, metadata, output location and disk space before sending a full batch. No guarantee that output matches XnView byte for byte.
 
 ## Windows components
