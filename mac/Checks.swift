@@ -123,12 +123,16 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         en.options.jpegQuality=85
         en.options.web=true
         en.options.resize=true
-        let view=NSHostingController(rootView:MainView(model:en))
+        app.appearance=NSAppearance(named:.darkAqua)
+        let view=NSHostingController(rootView:MainView(model:en).background(Color(nsColor:.windowBackgroundColor)).environment(\.colorScheme,.dark))
         let window=NSWindow(contentViewController:view)
         window.setContentSize(NSSize(width:800,height:710))
         window.appearance=NSAppearance(named:.darkAqua)
         window.makeFirstResponder(nil)
-        window.orderFront(nil)
+        window.title="JPEGli"
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        app.activate(ignoringOtherApps:true)
         RunLoop.current.run(until:Date().addingTimeInterval(0.5))
         view.view.frame=NSRect(x:0,y:0,width:800,height:710)
         view.view.layoutSubtreeIfNeeded()
@@ -139,6 +143,11 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         view.view.cacheDisplay(in:bounds,to:rep)
         let pngBytes=rep.representation(using:.png,properties:[:])!
         try pngBytes.write(to:URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("Mac.png"))
+        let capture=Process()
+        capture.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
+        capture.arguments=["-x","-o","-l",String(window.windowNumber),"MacWindow.png"]
+        try capture.run()
+        capture.waitUntilExit()
         window.orderOut(nil)
         let items=try (0..<16).map {i -> URL in
             let src=i%2==0 ? tif:jpg
