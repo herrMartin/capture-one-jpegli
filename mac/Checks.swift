@@ -1,0 +1,143 @@
+// CI only. No user photographs, persistent options or production output folders.
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import ImageIO
+
+func expect(_ ok:Bool,_ what:String) throws {
+    if !ok {throw Problem("QA failure: "+what)}
+}
+func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
+    let png=type == .png
+    let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:4*w,
+                      space:CGColorSpace(name:CGColorSpace.sRGB)!,
+                      bitmapInfo:png ? CGImageAlphaInfo.premultipliedLast.rawValue:CGImageAlphaInfo.noneSkipLast.rawValue)!
+    let p=ctx.data!.assumingMemoryBound(to:UInt8.self)
+    for y in 0..<h {
+        for x in 0..<w {
+            let i=(y*w+x)*4
+            if png && x<w/2 {continue}
+            p[i]=UInt8(x*215/w+((x*y)%37))
+            p[i+1]=UInt8(y*225/h)
+            p[i+2]=UInt8((x+y)%247)
+            p[i+3]=255
+        }
+    }
+    let dest=CGImageDestinationCreateWithURL(path as CFURL,type.identifier as CFString,1,nil)!
+    let props=[kCGImagePropertyTIFFDictionary:[kCGImagePropertyTIFFArtist:"JPEGli CI"]] as CFDictionary
+    CGImageDestinationAddImage(dest,ctx.makeImage()!,props)
+    try expect(CGImageDestinationFinalize(dest),"test fixture")
+}
+
+@main struct Checks {
+    @MainActor static func main() {
+        signal(SIGPIPE,SIG_IGN)
+        do {try run()} catch {
+            print("QA ERROR",error.localizedDescription,error)
+            exit(1)
+        }
+    }
+    @MainActor static func run() throws {
+        let root=fm.temporaryDirectory.appendingPathComponent("JPEGli-QA-"+UUID().uuidString)
+        try fm.createDirectory(at:root,withIntermediateDirectories:false)
+        defer {try? fm.removeItem(at:root)}
+        let png=root.appendingPathComponent("München ä.png")
+        let jpg=root.appendingPathComponent("Landscape.jpg")
+        let tif=root.appendingPathComponent("Portrait.tif")
+        try makeImage(png,600,800,.png)
+        try makeImage(jpg,1600,1000,.jpeg)
+        try makeImage(tif,1000,1600,.tiff)
+        var s=Settings()
+        s.web=true;s.resize=true;s.size=360;s.jpegQuality=85
+        let formats=Job(settings:s)
+        let pair=try formats.convert(png)
+        try expect(pair.count==2,"two outputs")
+        try verify(pair[0],360,480,true)
+        try verify(pair[1],360,480,true)
+        let alpha=try Pixels.read(CGImageSourceCreateWithURL(pair[1] as CFURL,nil)!,360,480,360,480,false)
+        try expect(alpha.raw[3]==0 && alpha.raw[4*350+3]==255,"WebP alpha")
+        let white=try Pixels.read(CGImageSourceCreateWithURL(pair[0] as CFURL,nil)!,360,480,360,480,false)
+        try expect(white.raw[0]>245 && white.raw[1]>245 && white.raw[2]>245,"white JPEG matte")
+        let next=try formats.convert(png)
+        try expect(next[0].lastPathComponent.hasSuffix("(1).jpg") && next[1].lastPathComponent.hasSuffix("(1).webp"),"shared numbering")
+        s.axis=1;s.gamma=true;s.lossless=true;s.jpg=false;s.size=200
+        let lossless=try Job(settings:s,suffix:"-lossless").convert(pair[1])
+        try verify(lossless[0],150,200,true)
+        let webData=try Data(contentsOf:lossless[0])
+        try expect(webData.range(of:Data("VP8L".utf8)) != nil,"lossless bitstream")
+        s.direction=1
+        try expect(try s.dimensions(600,800,1)==(600,800),"enlarge only")
+        s.direction=2
+        try expect(try s.dimensions(600,800,6)==(200,267),"rotated input")
+        print("QA dimensions, alpha, dual output, gamma, WebP input, lossless and collisions OK")
+        let bad=root.appendingPathComponent("Broken.png")
+        try Data("broken".utf8).write(to:bad)
+        var rejected=false
+        do {_=try Job(settings:s,replace:true).convert(bad)} catch {rejected=true}
+        try expect(rejected && fm.fileExists(atPath:bad.path),"corrupt input preserved")
+        let stageDir=root.appendingPathComponent(stage)
+        try fm.createDirectory(at:stageDir,withIntermediateDirectories:false)
+        let temp=stageDir.appendingPathComponent("CaptureOne.tif")
+        try fm.copyItem(at:tif,to:temp)
+        let delivered=try Job(settings:formats.settings,export:true).convert(temp)
+        for f in delivered {try verify(f,360,576,true)}
+        try expect(!fm.fileExists(atPath:temp.path),"Capture One cleanup")
+        let tool=Process(),response=Pipe()
+        tool.executableURL=URL(fileURLWithPath:"/usr/bin/perl")
+        tool.arguments=[resources.appendingPathComponent("exiftool").path,"-s3","-Artist","-ExifImageWidth","-ExifImageHeight"]+delivered.map{$0.path}
+        tool.standardOutput=response
+        try tool.run()
+        let tags=String(decoding:response.fileHandleForReading.readDataToEndOfFile(),as:UTF8.self)
+        tool.waitUntilExit()
+        try expect(tags.components(separatedBy:"JPEGli CI").count==3 && tags.contains("360") && tags.contains("576"),"metadata "+tags)
+        let replace=root.appendingPathComponent("Replace.jpg")
+        try fm.copyItem(at:jpg,to:replace)
+        let replaced=try Job(settings:formats.settings,replace:true).convert(replace)
+        try expect(replaced[0].path==replace.path,"replace")
+        for f in replaced {try verify(f,360,225,true)}
+        print("QA protected input, dual replacement, metadata and Capture One temporary TIFF OK")
+        let urls=[png,jpg,tif]
+        let app=NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let delegate=Delegate()
+        let board=NSPasteboard.withUniqueName()
+        board.writeObjects(urls as [NSURL])
+        var message:NSString?
+        delegate.exportImages(board,userData:nil,error:&message)
+        try expect(message==nil && delegate.model.selection.count==3,"Finder selection")
+        board.releaseGlobally()
+        let selectors=(Bundle.main.object(forInfoDictionaryKey:"NSServices") as? [[String:Any]])?.first
+        try expect(selectors?["NSMessage"] as? String=="exportImages" && delegate.responds(to:NSSelectorFromString("exportImages:userData:error:")),"service selector")
+        let view=NSHostingController(rootView:MainView(model:delegate.model))
+        view.view.frame=NSRect(x:0,y:0,width:800,height:710)
+        view.view.layoutSubtreeIfNeeded()
+        try expect(view.view.fittingSize.width<=800,"window minimum width")
+        print("QA service, multiple Finder URLs and native view layout OK")
+        let items=try (0..<16).map {i -> URL in
+            let src=i%2==0 ? tif:jpg
+            let url=root.appendingPathComponent("Fixture-\(i)."+src.pathExtension)
+            try fm.copyItem(at:src,to:url)
+            return url
+        }
+        let old=Process()
+        old.executableURL=Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("Baseline")
+        old.arguments=items.map{$0.path}
+        try old.run();old.waitUntilExit()
+        try expect(old.terminationStatus==0,"baseline")
+        var opt=Settings();opt.jpegQuality=85
+        for pass in 0...1 {
+            if pass==1 {opt.web=true;opt.resize=true;opt.size=1080}
+            let job=Job(settings:opt,suffix:"-test\(pass)")
+            let batch=Batch(),start=ProcessInfo.processInfo.systemUptime
+            batch.run(items,job){_,_ in}
+            let elapsed=ProcessInfo.processInfo.systemUptime-start
+            try expect(batch.count==items.count && batch.errors.isEmpty,"parallel \(batch.errors)")
+            print("BENCH 1.2.0 \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
+        }
+        let big=root.appendingPathComponent("Large.tif")
+        try makeImage(big,6000,4000,.tiff)
+        let bigOutput=try Job(settings:opt).convert(big)
+        for f in bigOutput {try verify(f,1080,720,true)}
+        print("QA 24 MP to 1080 x 720 OK")
+    }
+}

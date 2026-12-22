@@ -1,0 +1,73 @@
+#include "Codec.h"
+#include <Accelerate/Accelerate.h>
+#include <webp/encode.h>
+#include <webp/decode.h>
+#include <math.h>
+#include <stdlib.h>
+
+// Core Graphics supplies premultiplied RGBA. Keep it premultiplied throughout
+// scaling, then unpremultiply for libwebp. The JPEG path uses a white matte.
+size_t makeWebP(const uint8_t *rgba, int w, int h, int quality, int lossless, uint8_t **out) {
+    size_t bytes = (size_t)w*h*4;
+    uint8_t *straight = malloc(bytes);
+    if (!straight) return 0;
+    vImage_Buffer in = {(void *)rgba,h,w,4u*w}, dest = {straight,h,w,4u*w};
+    if (vImageUnpremultiplyData_RGBA8888(&in,&dest,kvImageDoNotTile)) {
+        free(straight); return 0;
+    }
+    size_t n = lossless ? WebPEncodeLosslessRGBA(straight,w,h,w*4,out) :
+                          WebPEncodeRGBA(straight,w,h,w*4,quality,out);
+    free(straight);
+    return n;
+}
+void releaseWebP(void *ptr) { WebPFree(ptr); }
+int fullWebP(const uint8_t *data, size_t size, int w, int h) {
+    int width=0, height=0;
+    uint8_t *p=WebPDecodeRGBA(data,size,&width,&height);
+    int ok = p && width==w && height==h;
+    WebPFree(p);
+    return ok;
+}
+void flattenWhite(const uint8_t *src, uint8_t *rgb, size_t count) {
+    for (size_t i=0; i<count; i++) {
+        unsigned matte=255-src[4*i+3];
+        for (int c=0; c<3; c++) {
+            unsigned v=src[4*i+c]+matte;
+            rgb[3*i+c]=v>255?255:v;
+        }
+    }
+}
+static inline float clamp(float x) {return fminf(1.f,fmaxf(0.f,x));}
+static inline float linear(float x) {return x<=0.04045f?x/12.92f:powf((x+0.055f)/1.055f,2.4f);}
+static inline float srgb(float x) {return x<=0.0031308f?x*12.92f:1.055f*powf(x,1.f/2.4f)-0.055f;}
+
+// vImage's default kernel is Lanczos-3. The high quality flag would switch
+// to Lanczos-5. We parallelize across photos instead of also tiling each one.
+int resizeRGBA(const uint8_t *src,int w,int h,uint8_t *dst,int dw,int dh,int gamma) {
+    vImage_Buffer in={(void *)src,h,w,4u*w},out={dst,dh,dw,4u*dw};
+    if (!gamma) return (int)vImageScale_ARGB8888(&in,&out,NULL,kvImageDoNotTile);
+    // Linear-light resampling in float avoids an 8-bit linear intermediate.
+    // Tables cover both directions, including partially transparent edges.
+    float lut[4097],inverse[4097];
+    for(int i=0;i<=4096;i++){lut[i]=linear(i/4096.f);inverse[i]=srgb(i/4096.f);}
+    size_t n=(size_t)w*h, m=(size_t)dw*dh;
+    float *a=malloc(n*4*sizeof(float)), *b=malloc(m*4*sizeof(float));
+    if(!a||!b){free(a);free(b);return -1;}
+    for(size_t i=0;i<4*n;i+=4){
+        float alpha=src[i+3]/255.f;
+        float scale=src[i+3]?4096.f/src[i+3]:0;
+        for(int j=0;j<3;j++)a[i+j]=lut[(int)fminf(4096,src[i+j]*scale+.5f)]*alpha;
+        a[i+3]=alpha;
+    }
+    vImage_Buffer fin={a,h,w,16u*w},fout={b,dh,dw,16u*dw};
+    int err=(int)vImageScale_ARGBFFFF(&fin,&fout,NULL,kvImageDoNotTile);
+    free(a);
+    if(!err)for(size_t i=0;i<4*m;i+=4){
+        float alpha=clamp(b[i+3])*255.f;
+        float scale=b[i+3]>0?1.f/b[i+3]:0;
+        for(int j=0;j<3;j++)dst[i+j]=(uint8_t)(inverse[(int)(4096*clamp(b[i+j]*scale)+.5f)]*alpha+.5f);
+        dst[i+3]=(uint8_t)(alpha+.5f);
+    }
+    free(b);
+    return err;
+}
