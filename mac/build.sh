@@ -5,7 +5,7 @@ bash prepare.sh
 cd build
 export MACOSX_DEPLOYMENT_TARGET=13.0
 old="old/JPEGli Setup.app/Contents/Resources/JPEGli.app/Contents"
-common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h ../Engine.swift Codec.o webp-build/libwebp.a webp-build/libsharpyuv.a -framework Accelerate)
+common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h ../Language.swift ../Engine.swift Codec.o webp-build/libwebp.a webp-build/libsharpyuv.a -framework Accelerate)
 bundle(){
   local path="$1/Contents" id="$2" name="$3" doctypes="" services=""
   mkdir -p "$path/MacOS" "$path/Resources"
@@ -13,7 +13,7 @@ bundle(){
   if [[ "$id" == local.c1jpegli.app ]]; then
     doctypes='<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.jpeg</string><string>public.tiff</string><string>public.png</string><string>org.webmproject.webp</string></array></dict></array>'
     services='<key>NSServices</key><array><dict>
-      <key>NSMenuItem</key><dict><key>default</key><string>Mit JPEGli exportieren</string></dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Export with JPEGli</string></dict>
       <key>NSMessage</key><string>exportImages</string>
       <key>NSPortName</key><string>JPEGli</string>
       <key>NSSendTypes</key><array><string>NSFilenamesPboardType</string><string>public.file-url</string></array>
@@ -27,11 +27,13 @@ bundle(){
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$id</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>JPEGli</string>
-<key>CFBundleVersion</key><string>1201</string>
-<key>CFBundleShortVersionString</key><string>1.2.0</string>
+<key>CFBundleVersion</key><string>1211</string>
+<key>CFBundleShortVersionString</key><string>1.2.1</string>
 <key>CFBundleIconFile</key><string>JPEGli</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 $doctypes
@@ -42,7 +44,8 @@ EOF
 
 setup="JPEGli Setup.app"
 bundle "$setup" local.c1jpegli.setup "JPEGli Setup"
-swiftc -swift-version 5 -O ../Setup.swift -o "$setup/Contents/MacOS/JPEGli"
+cp ../Setup.swift main.swift
+swiftc -swift-version 5 -O ../Language.swift main.swift -o "$setup/Contents/MacOS/JPEGli"
 swiftc "${common[@]}" ../App.swift -o JPEGli
 for name in "JPEGli" "JPEGli Export";do
   app="$setup/Contents/Resources/$name.app"
@@ -53,6 +56,12 @@ for name in "JPEGli" "JPEGli Export";do
   res="$app/Contents/Resources"
   ditto "$old/Resources" "$res"
   ditto "$old/Frameworks" "$app/Contents/Frameworks"
+  if [[ "$name" == "JPEGli" ]]; then
+    mkdir -p "$res/de.lproj" "$res/en.lproj"
+    echo '"Export with JPEGli" = "Mit JPEGli exportieren";' > "$res/de.lproj/ServicesMenu.strings"
+    echo '"Export with JPEGli" = "Export with JPEGli";' > "$res/en.lproj/ServicesMenu.strings"
+    plutil -lint "$res/de.lproj/ServicesMenu.strings" "$res/en.lproj/ServicesMenu.strings"
+  fi
   cp webp/COPYING "$res/WebP-COPYING.txt"
   cp webp/PATENTS "$res/WebP-PATENTS.txt"
   plutil -lint "$app/Contents/Info.plist"
@@ -84,6 +93,6 @@ SWIFT
   codesign --force --deep --sign - Checks.app
   "$tools/JPEGli"
 fi
-ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.2.0.zip
-shasum -a 256 JPEGli-Apple-Silicon-1.2.0.zip
+ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.2.1.zip
+shasum -a 256 JPEGli-Apple-Silicon-1.2.1.zip
 

@@ -18,5 +18,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: JPEGli-Apple-Silicon
-          path: mac/build/JPEGli-Apple-Silicon-1.2.0.zip
+          path: mac/build/JPEGli-Apple-Silicon-1.2.1.zip
           if-no-files-found: error

@@ -30,10 +30,10 @@ struct Settings: Codable {
         return s
     }
     func validate() throws {
-        guard jpg || web else { throw Problem("Wähle mindestens ein Ausgabeformat.") }
+        guard jpg || web else { throw Problem(tr("Wähle mindestens ein Ausgabeformat.","Select at least one output format.")) }
         guard (1...100).contains(jpegQuality), (0...100).contains(webQuality),
               (1...65535).contains(size), (0...1).contains(axis), (0...2).contains(direction)
-        else {throw Problem("Bitte Qualität und Zielgröße prüfen.")}
+        else {throw Problem(tr("Bitte Qualität und Zielgröße prüfen.","Check quality and target dimensions."))}
     }
     func save() throws {
         try validate()
@@ -43,14 +43,14 @@ struct Settings: Codable {
     }
     func dimensions(_ w:Int,_ h:Int,_ orientation:Int) throws -> (Int,Int) {
         try validate()
-        guard w>0,h>0,w<=160000000/h else {throw Problem("Eingabe über 160 MP oder ungültig.")}
+        guard w>0,h>0,w<=160000000/h else {throw Problem(tr("Eingabe über 160 MP oder ungültig.","Input exceeds 160 MP or is invalid."))}
         let basis = ((axis==0) != (5...8).contains(orientation)) ? w:h
         var scale=resize ? Double(size)/Double(basis) : 1
         if direction==0 {scale=min(1,scale)}
         if direction==1 {scale=max(1,scale)}
         let x=max(1,Int((Double(w)*scale).rounded())), y=max(1,Int((Double(h)*scale).rounded()))
         let limit=web ? 16383:65535
-        guard x<=limit,y<=limit,x*y<=160000000 else {throw Problem("Ausgabe zu groß. Maximal \(limit) px je Seite und 160 MP.")}
+        guard x<=limit,y<=limit,x*y<=160000000 else {throw Problem(tr("Ausgabe zu groß. Maximal \(limit) px je Seite und 160 MP.","Output too large. Maximum \(limit) px per side and 160 MP."))}
         return (x,y)
     }
 }
@@ -60,7 +60,7 @@ final class MemoryGate {
     private var used=0
     let budget=Int(ProcessInfo.processInfo.physicalMemory/3)
     func withSpace<T>(_ bytes:Int, _ work:() throws -> T) throws -> T {
-        guard bytes<=budget*2 else {throw Problem("Zu wenig Speicher für diese Bildgröße.")}
+        guard bytes<=budget*2 else {throw Problem(tr("Zu wenig Speicher für diese Bildgröße.","Insufficient memory for this image size."))}
         cv.lock()
         while used>0 && used+bytes>budget {cv.wait()}
         used+=bytes
@@ -73,7 +73,7 @@ final class Pixels {
     let w:Int,h:Int,raw:UnsafeMutablePointer<UInt8>
     init(_ width:Int,_ height:Int) throws {
         w=width; h=height
-        guard let ptr=calloc(w*h,4) else {throw Problem("Nicht genug Arbeitsspeicher.")}
+        guard let ptr=calloc(w*h,4) else {throw Problem(tr("Nicht genug Arbeitsspeicher.","Insufficient memory."))}
         raw=ptr.assumingMemoryBound(to:UInt8.self)
     }
     deinit {free(raw)}
@@ -81,25 +81,25 @@ final class Pixels {
         guard let image=CGImageSourceCreateImageAtIndex(source,0,[kCGImageSourceShouldCache:false] as CFDictionary),
               let space=image.colorSpace, image.width==w,image.height==h,
               space.model == .rgb || space.model == .indexed || space.model == .monochrome
-        else {throw Problem("Ein einzelnes RGB-Bild wählen.")}
+        else {throw Problem(tr("Ein einzelnes RGB-Bild wählen.","Select a single RGB image."))}
         let rgba=try Pixels(w,h)
         let rgb=space.model == .rgb ? space : CGColorSpace(name:CGColorSpace.sRGB)!
         guard let ctx=CGContext(data:rgba.raw,width:w,height:h,bitsPerComponent:8,bytesPerRow:4*w,space:rgb,
                                 bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
-        else {throw Problem("Farbraum konnte nicht verarbeitet werden.")}
+        else {throw Problem(tr("Farbraum konnte nicht verarbeitet werden.","Unable to process the color space."))}
         ctx.setBlendMode(.copy)
         ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
-        guard CGImageSourceGetStatusAtIndex(source,0) == .statusComplete else {throw Problem("Bild ist unvollständig.")}
+        guard CGImageSourceGetStatusAtIndex(source,0) == .statusComplete else {throw Problem(tr("Bild ist unvollständig.","Incomplete image."))}
         if w==tw && h==th {return rgba}
         let result=try Pixels(tw,th)
         guard resizeRGBA(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0)==0
-        else {throw Problem("Skalierung fehlgeschlagen.")}
+        else {throw Problem(tr("Skalierung fehlgeschlagen.","Resizing failed."))}
         return result
     }
     func writeWeb(_ url:URL,_ s:Settings) throws {
         var encoded:UnsafeMutablePointer<UInt8>?
         let n=makeWebP(raw,Int32(w),Int32(h),Int32(s.webQuality),s.lossless ? 1:0,&encoded)
-        guard n>0,let p=encoded else {throw Problem("WebP konnte nicht erstellt werden.")}
+        guard n>0,let p=encoded else {throw Problem(tr("WebP konnte nicht erstellt werden.","Could not create WebP."))}
         defer {releaseWebP(p)}
         try Data(bytesNoCopy:p,count:n,deallocator:.none).write(to:url,options:.withoutOverwriting)
     }
@@ -129,7 +129,7 @@ func jpeg(_ input:URL,_ output:URL,_ pixels:Pixels?,_ quality:Int) throws {
     catch {try? pipe.fileHandleForWriting.close();p.waitUntilExit();throw error}
     try? pipe.fileHandleForWriting.close()
     p.waitUntilExit()
-    guard p.terminationStatus==0 else {throw Problem("JPEGli konnte die Datei nicht kodieren.")}
+    guard p.terminationStatus==0 else {throw Problem(tr("JPEGli konnte die Datei nicht kodieren.","JPEGli could not encode the file."))}
 }
 
 // Keep at most two ExifTool sessions alive per batch. A complete status
@@ -157,11 +157,11 @@ private final class MetadataWorker {
         let end=Data("{ready\(sequence)}\n".utf8)
         while bytes.range(of:end)==nil {
             let block=output.fileHandleForReading.availableData
-            guard !block.isEmpty,bytes.count<1048576 else {throw Problem("ExifTool wurde unterbrochen.")}
+            guard !block.isEmpty,bytes.count<1048576 else {throw Problem(tr("ExifTool wurde unterbrochen.","ExifTool stopped unexpectedly."))}
             bytes.append(block)
         }
         guard String(decoding:bytes,as:UTF8.self).split(separator:"\n").contains(Substring(key+"0")) else {
-            throw Problem("Metadaten konnten nicht übertragen werden.")
+            throw Problem(tr("Metadaten konnten nicht übertragen werden.","Could not transfer metadata."))
         }
     }
     deinit {
@@ -181,7 +181,7 @@ final class MetadataPool {
     private var idle=[MetadataWorker]()
     func copy(_ source:URL,_ dest:URL) throws {
         guard ![source,dest].contains(where:{$0.path.rangeOfCharacter(from:.newlines) != nil}) else {
-            throw Problem("Zeilenumbrüche im Dateipfad werden nicht unterstützt.")
+            throw Problem(tr("Zeilenumbrüche im Dateipfad werden nicht unterstützt.","File paths cannot contain line breaks."))
         }
         slots.wait();defer{slots.signal()}
         lock.lock();let existing=idle.popLast();lock.unlock()
@@ -197,30 +197,30 @@ func dimensions(_ source:CGImageSource) throws -> (Int,Int,Int) {
           let w=info[kCGImagePropertyPixelWidth as String] as? Int,
           let h=info[kCGImagePropertyPixelHeight as String] as? Int,
           info[kCGImagePropertyColorModel as String] as? String != "CMYK"
-    else {throw Problem("Bitte ein einzelnes lesbares RGB-Bild wählen.")}
+    else {throw Problem(tr("Bitte ein einzelnes lesbares RGB-Bild wählen.","Select a single readable RGB image."))}
     return (w,h,info[kCGImagePropertyOrientation as String] as? Int ?? 1)
 }
 
 func verify(_ file:URL,_ w:Int,_ h:Int,_ full:Bool) throws {
-    guard let src=CGImageSourceCreateWithURL(file as CFURL,nil) else {throw Problem("Ausgabe nicht lesbar.")}
+    guard let src=CGImageSourceCreateWithURL(file as CFURL,nil) else {throw Problem(tr("Ausgabe nicht lesbar.","Cannot read output."))}
     let (x,y,_)=try dimensions(src)
-    guard x==w,y==h,CGImageSourceGetStatus(src) == .statusComplete else {throw Problem("Bildmaße oder Dateistatus fehlerhaft.")}
+    guard x==w,y==h,CGImageSourceGetStatus(src) == .statusComplete else {throw Problem(tr("Bildmaße oder Dateistatus fehlerhaft.","Invalid dimensions or file status."))}
     let web=file.pathExtension=="webp"
     let bytes=try Data(contentsOf:file,options:.mappedIfSafe)
-    guard bytes.count>12 else {throw Problem("Ausgabe unvollständig.")}
+    guard bytes.count>12 else {throw Problem(tr("Ausgabe unvollständig.","Output incomplete."))}
     if web {
         let n=bytes[4..<8].enumerated().reduce(0){$0+(Int($1.element) << (8*$1.offset))}
-        guard bytes.starts(with:Data("RIFF".utf8)),n+8==bytes.count,bytes[8..<12]==Data("WEBP".utf8) else {throw Problem("WebP unvollständig.")}
+        guard bytes.starts(with:Data("RIFF".utf8)),n+8==bytes.count,bytes[8..<12]==Data("WEBP".utf8) else {throw Problem(tr("WebP unvollständig.","Incomplete WebP."))}
         if full {
             let ok=bytes.withUnsafeBytes {buf in fullWebP(buf.bindMemory(to:UInt8.self).baseAddress,buf.count,Int32(x),Int32(y))}
-            guard ok==1 else {throw Problem("WebP-Prüfung fehlgeschlagen.")}
+            guard ok==1 else {throw Problem(tr("WebP-Prüfung fehlgeschlagen.","WebP verification failed."))}
         }
     } else {
-        guard bytes.suffix(2).elementsEqual([255,217]) else {throw Problem("JPEG unvollständig.")}
+        guard bytes.suffix(2).elementsEqual([255,217]) else {throw Problem(tr("JPEG unvollständig.","Incomplete JPEG."))}
         if full {
             guard let img=CGImageSourceCreateImageAtIndex(src,0,[kCGImageSourceShouldCacheImmediately:true] as CFDictionary),
                   img.width==w,img.height==h,CGImageSourceGetStatusAtIndex(src,0) == .statusComplete
-            else {throw Problem("JPEG-Prüfung fehlgeschlagen.")}
+            else {throw Problem(tr("JPEG-Prüfung fehlgeschlagen.","JPEG verification failed."))}
         }
     }
 }
@@ -245,15 +245,15 @@ struct Job {
     }
     func preflight(_ files:[URL]) throws {
         try settings.validate()
-        guard !suffix.contains("/"),!suffix.contains(":"),suffix.rangeOfCharacter(from:.newlines)==nil else {throw Problem("Ungültiger Namenszusatz.")}
+        guard !suffix.contains("/"),!suffix.contains(":"),suffix.rangeOfCharacter(from:.newlines)==nil else {throw Problem(tr("Ungültiger Namenszusatz.","Invalid filename suffix."))}
         if !replace {return}
-        guard folder==nil,!export else {throw Problem("Ersetzen ist nur im Quellordner möglich.")}
+        guard folder==nil,!export else {throw Problem(tr("Ersetzen ist nur im Quellordner möglich.","Replacement requires the source folder."))}
         var names=Set<String>()
         for file in files {
             for target in targets(file) {
                 guard names.insert(target.path.lowercased()).inserted,
                       target.path==file.path || !fm.fileExists(atPath:target.path)
-                else {throw Problem("Zielname belegt. Bitte Zusatz ändern oder Kopien erstellen.")}
+                else {throw Problem(tr("Zielname belegt. Bitte Zusatz ändern oder Kopien erstellen.","Output name taken. Change the suffix or create copies."))}
             }
         }
     }
@@ -261,18 +261,18 @@ struct Job {
         try preflight([file])
         let sourceDir=file.deletingLastPathComponent()
         let ext=file.pathExtension.lowercased()
-        guard allowed.contains(ext),file.isFileURL else {throw Problem("Unbekannter Dateityp.")}
+        guard allowed.contains(ext),file.isFileURL else {throw Problem(tr("Unbekannter Dateityp.","Unknown file type."))}
         if export {
             let dirInfo=try sourceDir.resourceValues(forKeys:[.isSymbolicLinkKey])
             guard sourceDir.lastPathComponent==stage,["tif","tiff"].contains(ext),dirInfo.isSymbolicLink != true
-            else {throw Problem("Nur temporäre TIFFs im Unterordner "+stage+" verwenden.")}
+            else {throw Problem(tr("Nur temporäre TIFFs im Unterordner ","Only use temporary TIFFs in the ")+stage+tr(" verwenden."," subfolder."))}
         }
         let keys:Set<URLResourceKey>=[.contentModificationDateKey,.fileSizeKey,.isRegularFileKey,.isSymbolicLinkKey,.fileResourceIdentifierKey]
         let old=try file.resourceValues(forKeys:keys)
         guard old.isRegularFile==true,old.isSymbolicLink != true,
               let source=CGImageSourceCreateWithURL(file as CFURL,nil),
               let uti=CGImageSourceGetType(source) as String?,
-              !export || uti==UTType.tiff.identifier else {throw Problem("Bild nicht lesbar oder verknüpft.")}
+              !export || uti==UTType.tiff.identifier else {throw Problem(tr("Bild nicht lesbar oder verknüpft.","Unreadable or linked image."))}
         let (w,h,orientation)=try dimensions(source)
         let (tw,th)=try settings.dimensions(w,h,orientation)
         let scaled=w != tw || h != th
@@ -298,7 +298,7 @@ struct Job {
         var result=base,n=0
         while !replace && result.contains(where:{fm.fileExists(atPath:$0.path)}) {
             n+=1
-            guard n<=9999 else {throw Problem("Kein freier Name im Zielordner.")}
+            guard n<=9999 else {throw Problem(tr("Kein freier Name im Zielordner.","No available output name."))}
             result=targets(file,n)
         }
         // Check a fresh URL so Foundation cannot return cached file attributes.
@@ -306,12 +306,12 @@ struct Job {
         guard old.contentModificationDate==now.contentModificationDate,old.fileSize==now.fileSize,
               now.isSymbolicLink != true,now.isRegularFile==true,
               old.fileResourceIdentifier?.isEqual(now.fileResourceIdentifier)==true
-        else {throw Problem("Quelldatei geändert. Original bleibt erhalten.")}
+        else {throw Problem(tr("Quelldatei geändert. Original bleibt erhalten.","Source changed. Original preserved."))}
         for (f,dest) in zip(temp,result) where dest.path != file.path {
             try fm.moveItem(at:f,to:dest)
         }
         if replace || export {
-            guard result.allSatisfy({fm.fileExists(atPath:$0.path)}) else {throw Problem("Ausgabe fehlt. Original bleibt erhalten.")}
+            guard result.allSatisfy({fm.fileExists(atPath:$0.path)}) else {throw Problem(tr("Ausgabe fehlt. Original bleibt erhalten.","Output missing. Original preserved."))}
             if let i=result.firstIndex(where:{$0.path==file.path}) {
                 let backup="JPEGli-Original-"+UUID().uuidString+"."+file.pathExtension
                 _=try fm.replaceItemAt(file,withItemAt:temp[i],backupItemName:backup,options:[.withoutDeletingBackupItem,.usingNewMetadataOnly])
