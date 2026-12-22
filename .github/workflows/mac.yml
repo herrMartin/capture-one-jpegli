@@ -14,6 +14,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash mac/prepare.sh
-      - run: find mac/build/webp-build -name '*.a'
-      - run: swiftc -swift-version 5 -parse-as-library -typecheck -import-objc-header mac/Codec.h mac/Engine.swift
+      - run: bash mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JPEGli-Apple-Silicon
+          path: mac/build/JPEGli-Apple-Silicon-1.2.0.zip
+          if-no-files-found: error
