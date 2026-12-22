@@ -15,6 +15,10 @@ jobs:
         with:
           persist-credentials: false
       - run: bash mac/build.sh
+      - name: Capture the English UI of the synthetic test instance
+        run: |
+          test -s mac/build/Mac.png
+          base64 -i mac/build/Mac.png | fold -w 2000 | sed 's/^/SCREENSHOT_PART /'
       - uses: actions/upload-artifact@v4
         with:
           name: JPEGli-Apple-Silicon

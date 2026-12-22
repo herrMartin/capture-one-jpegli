@@ -117,11 +117,29 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         board.releaseGlobally()
         let selectors=(Bundle.main.object(forInfoDictionaryKey:"NSServices") as? [[String:Any]])?.first
         try expect(selectors?["NSMessage"] as? String=="exportImages" && delegate.responds(to:NSSelectorFromString("exportImages:userData:error:")),"service selector")
-        let view=NSHostingController(rootView:MainView(model:delegate.model))
+        Language.english=true
+        let en=Model()
+        en.options=Settings()
+        en.options.jpegQuality=85
+        en.options.web=true
+        en.options.resize=true
+        let view=NSHostingController(rootView:MainView(model:en))
+        let window=NSWindow(contentViewController:view)
+        window.setContentSize(NSSize(width:800,height:710))
+        window.appearance=NSAppearance(named:.darkAqua)
+        window.makeFirstResponder(nil)
+        window.orderFront(nil)
+        RunLoop.current.run(until:Date().addingTimeInterval(0.5))
         view.view.frame=NSRect(x:0,y:0,width:800,height:710)
         view.view.layoutSubtreeIfNeeded()
         try expect(view.view.fittingSize.width<=800,"window minimum width")
         print("QA service, multiple Finder URLs and native view layout OK")
+        let bounds=view.view.bounds
+        let rep=view.view.bitmapImageRepForCachingDisplay(in:bounds)!
+        view.view.cacheDisplay(in:bounds,to:rep)
+        let pngBytes=rep.representation(using:.png,properties:[:])!
+        try pngBytes.write(to:URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("Mac.png"))
+        window.orderOut(nil)
         let items=try (0..<16).map {i -> URL in
             let src=i%2==0 ? tif:jpg
             let url=root.appendingPathComponent("Fixture-\(i)."+src.pathExtension)
