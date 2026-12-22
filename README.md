@@ -24,6 +24,10 @@ Exportiere deine Bilder als JPG (JPEGli), WebP oder in beiden Formaten gleichzei
 
 <img src="Windows.png" alt="JPEGli on Windows with both output formats enabled and width set to 1080 pixels / JPEGli unter Windows mit beiden Ausgabeformaten und 1080 Pixel Breite" width="820">
 
+### macOS
+
+<img src="Mac.png" alt="JPEGli on Apple Silicon with separate JPG and WebP quality controls / JPEGli auf dem Mac mit getrennten Reglern für JPG und WebP" width="820">
+
 ## English
 
 ### Install
@@ -116,3 +120,6 @@ Unabhängiges Community-Projekt. Für die verwendeten Komponenten gelten die jew
 
 This software is based in part on the work of the Independent JPEG Group.  
 Diese Software basiert teilweise auf der Arbeit der Independent JPEG Group.
+
+
+
