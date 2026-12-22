@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -16,3 +16,4 @@ jobs:
           persist-credentials: false
       - run: bash mac/prepare.sh
       - run: find mac/build/webp-build -name '*.a'
+      - run: swiftc -swift-version 5 -parse-as-library -typecheck -import-objc-header mac/Codec.h mac/Engine.swift
