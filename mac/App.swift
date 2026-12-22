@@ -353,6 +353,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate,NSToolbarDe
         model.receive(files);show()
     }
 }
+#if !TESTS
 @main struct JPEGliApp {
     static func main(){
         signal(SIGPIPE,SIG_IGN)
@@ -363,3 +364,5 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate,NSToolbarDe
         withExtendedLifetime(delegate){app.run()}
     }
 }
+
+#endif

@@ -64,5 +64,26 @@ for name in "JPEGli" "JPEGli Export";do
 done
 codesign --force --deep --sign - "$setup"
 codesign --verify --deep --strict "$setup"
+if [[ "${CI:-}" == true || "${RUN_TESTS:-}" == 1 ]]; then
+  # Benchmark exactly the original conversion function, using the same
+  # generated inputs, encoder, ExifTool and machine as the current version.
+  curl -fsSL --retry 3 https://raw.githubusercontent.com/herrMartin/capture-one-jpegli/a760ef42b82a5ee18085c7166ad93bf72bc2df9f/mac/App.swift -o previous.swift
+  test "$(git hash-object previous.swift)" = a25a22992d420ff04964936895612f3be3bccc11
+  sed '/^final class Model/,$d' previous.swift > main.swift
+  cat >> main.swift <<'SWIFT'
+let t=ProcessInfo.processInfo.systemUptime
+for path in CommandLine.arguments.dropFirst() {
+    try autoreleasepool {_ = try convert(URL(fileURLWithPath:path),85,nil,"-baseline",false,false)}
+}
+print("BENCH 1.1.0 JPG 16 photos, \(ProcessInfo.processInfo.systemUptime-t) s")
+SWIFT
+  ditto "$setup/Contents/Resources/JPEGli.app" Checks.app
+  tools=Checks.app/Contents/MacOS
+  swiftc -swift-version 5 -O main.swift -o "$tools/Baseline"
+  swiftc "${common[@]}" -D TESTS ../App.swift ../Checks.swift -o "$tools/JPEGli"
+  codesign --force --deep --sign - Checks.app
+  "$tools/JPEGli"
+fi
 ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.2.0.zip
+shasum -a 256 JPEGli-Apple-Silicon-1.2.0.zip
 
