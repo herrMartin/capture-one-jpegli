@@ -7,6 +7,25 @@ cd build
 export MACOSX_DEPLOYMENT_TARGET=13.0
 old="old/JPEGli Setup.app/Contents/Resources/JPEGli.app/Contents"
 common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h ../Language.swift ../Engine.swift Codec.o webp-build/libwebp.a webp-build/libsharpyuv.a -framework Accelerate)
+# Set SIGN_IDENTITY to a "Developer ID Application" certificate for a signed
+# build. Without it, the apps are ad hoc signed.
+identity="${SIGN_IDENTITY:--}"
+sign(){
+  local target="$1" file
+  if [[ "$identity" == - ]]; then
+    codesign --force --deep --sign - "$target"
+    return
+  fi
+  # --deep skips tools and apps in Resources. Sign inner code explicitly,
+  # with the hardened runtime and timestamp required for notarization.
+  # Embedded apps are already signed by an earlier call.
+  while IFS= read -r -d '' file; do
+    if [[ "$(file -b "$file")" == Mach-O* ]]; then
+      codesign --force --options runtime --timestamp --sign "$identity" "$file"
+    fi
+  done < <(find "$target/Contents" -name '*.app' -prune -o -type f -print0)
+  codesign --force --options runtime --timestamp --sign "$identity" "$target"
+}
 bundle(){
   local path="$1/Contents" id="$2" name="$3" doctypes="" services=""
   mkdir -p "$path/MacOS" "$path/Resources"
@@ -71,9 +90,9 @@ for name in "JPEGli" "JPEGli Export";do
     lipo "$exe" -verify_arch arm64
     if otool -L "$exe" | grep -E '/opt/homebrew|/usr/local|@rpath'; then echo 'Non-system dylib';exit 1;fi
   done
-  codesign --force --deep --sign - "$app"
+  sign "$app"
 done
-codesign --force --deep --sign - "$setup"
+sign "$setup"
 codesign --verify --deep --strict "$setup"
 if [[ "${CI:-}" == true || "${RUN_TESTS:-}" == 1 ]]; then
   # Benchmark exactly the original conversion function, using the same
@@ -92,7 +111,7 @@ SWIFT
   tools=Checks.app/Contents/MacOS
   swiftc -swift-version 5 -O main.swift -o "$tools/Baseline"
   swiftc "${common[@]}" -D TESTS ../App.swift ../Checks.swift -o "$tools/JPEGli"
-  codesign --force --deep --sign - Checks.app
+  sign Checks.app
   "$tools/JPEGli"
 fi
 ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.3.0.zip
