@@ -8,6 +8,24 @@ Export a batch of photos as JPG (JPEGli), WebP or both. Use the app on its own o
 
 Exportiere deine Bilder als JPG (JPEGli), WebP oder in beiden Formaten gleichzeitig. Die App funktioniert eigenständig und mit Capture One. Deine Bilder bleiben auf deinem Rechner.
 
+## Vorschau auf 1.3.0 · Preview
+
+**Deutsch** · Diese Funktionen sind für 1.3.0 vorgesehen. Die Downloads von 1.2.1 enthalten sie noch nicht.
+
+- **Capture One** · Wähle im TIFF-Exportrezept 8 oder 16 Bit pro Kanal. Unter Windows ergänzt das Setup **JPEGli – sRGB 16 Bit**. Das bisherige Rezept **JPEGli – sRGB** bleibt erhalten und ist ab Werk auf 8 Bit eingestellt. Auf dem Mac wählst du die Bittiefe in deinem eigenen TIFF-Rezept. JPEGli liest die Bittiefe der exportierten Datei automatisch.
+- **Ohne Capture One** · Wähle unter **Verarbeitung** 8 oder 16 Bit pro Kanal und klicke auf **Einstellungen speichern**. Diese Auswahl gilt nur für die App. Bei einer 16-Bit-Quelle bleiben im 16-Bit-Modus die feinen Abstufungen bis zur Übergabe an JPEGli erhalten, auch beim Skalieren und beim gleichzeitigen WebP-Export.
+- **AVIF mit 10 Bit** · Aktiviere **AVIF · 10 Bit** einzeln oder zusammen mit JPG und WebP. Die AVIF-Qualität hat einen eigenen Regler. Für die beste Ausgangsbasis verwende ein 16-Bit-TIFF und 16-Bit-Verarbeitung. Der separate [libavif-Encoder](https://github.com/AOMediaCodec/libavif) erhält die Bilddaten direkt, ohne JPG-Zwischenschritt. Die App prüft die fertige Datei auf 10 Bit und 4:4:4.
+
+[Googles „10+ Bit“ bei JPEGli](https://opensource.googleblog.com/2024/04/introducing-jpegli-new-jpeg-coding-library.html) beziehen sich auf die Präzision im kompatiblen JPEG-Format. Die JPG-Datei bleibt mit 8-Bit-Viewern lesbar. WebP verwendet 8 Bit. Eine 8-Bit-Quelle gewinnt durch eine höhere Einstellung keine verlorenen Tonwerte zurück.
+
+**English** · These features are planned for 1.3.0. The 1.2.1 downloads below do not include them.
+
+- **Capture One** · Choose 8 or 16 bits per channel in the TIFF export recipe. Windows Setup adds **JPEGli – sRGB 16 Bit** and preserves **JPEGli – sRGB**, which defaults to 8 bits. On Mac, set the depth in your own TIFF recipe. JPEGli automatically follows the exported TIFF’s depth.
+- **Standalone app** · Choose 8 or 16 bits per channel under **Processing**, then click **Save settings**. This choice applies only to the app. In 16-bit mode, 16-bit sources retain their precision up to the JPEGli encoder, including when resizing or exporting WebP at the same time.
+- **10-bit AVIF** · Enable **AVIF · 10 Bit** on its own or alongside JPG and WebP. AVIF has its own quality slider. Start with a 16-bit TIFF and select 16-bit processing for the most precise input. The separate [libavif encoder](https://github.com/AOMediaCodec/libavif) receives the pixels directly without an intermediate JPG. The app verifies 10-bit depth and 4:4:4 sampling after encoding.
+
+[Google’s “10+ bits” for JPEGli](https://opensource.googleblog.com/2024/04/introducing-jpegli-new-jpeg-coding-library.html) describe precision within the compatible JPEG format. JPG files remain readable in 8-bit viewers. WebP uses 8 bits. A higher setting cannot recover information missing from an 8-bit source.
+
 ## Download · 1.2.1 Beta 1
 
 | Platform / System | Installer / Installation | Release notes / Versionshinweise |
