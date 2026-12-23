@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // x64 Explorer adapter. No CLR, file I/O or image decoding inside Explorer.
 // Transfer one UTF-16 selection through an anonymous, inherited section.
 // Only the section handle is inherited; no photo names enter the command line.

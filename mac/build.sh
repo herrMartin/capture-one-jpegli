@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
 set -euo pipefail
 cd "$(dirname "$0")"
 bash prepare.sh
@@ -9,7 +10,7 @@ common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import
 bundle(){
   local path="$1/Contents" id="$2" name="$3" doctypes="" services=""
   mkdir -p "$path/MacOS" "$path/Resources"
-  cp JPEGli.icns "$path/Resources/"
+  cp JPEGli.icns ../../LICENSE ../../NOTICE.txt "$path/Resources/"
   if [[ "$id" == local.c1jpegli.app ]]; then
     doctypes='<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.jpeg</string><string>public.tiff</string><string>public.png</string><string>org.webmproject.webp</string></array></dict></array>'
     services='<key>NSServices</key><array><dict>

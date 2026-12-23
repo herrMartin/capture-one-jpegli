@@ -2,7 +2,7 @@
 
 # JPEGli · Windows & macOS
 
-[English](#english) · [Deutsch](#deutsch) · [Screenshots](#screenshots) · [Build](#build--kompilieren)
+[English](#english) · [Deutsch](#deutsch) · [Screenshots](#screenshots) · [Build](#build--kompilieren) · [GPLv3](LICENSE)
 
 Export a batch of photos as JPG (JPEGli), WebP, 10-bit AVIF or a combination. Use the app on its own or with Capture One. All image processing stays on your computer.
 
@@ -136,6 +136,12 @@ Unter Windows kannst du auch in Capture One unter [Bearbeiten → Voreinstellung
 [Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51314244291) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
 
 Windows QA · Run `windows/test.ps1` after the build to check 16-bit precision, 10-bit AVIF and the Capture One action. / Nach dem Build prüft `windows/test.ps1` die 16-Bit-Verarbeitung, die AVIF-Ausgabe und die Plug-in-Aktion mit Testbildern.
+
+## License · Lizenz
+
+**English** · The project's own code, including version 1.3.0 Beta 1, is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and share it under these terms. The license does not apply to your photographs. See [NOTICE.txt](NOTICE.txt) for the scope of the license and the source code links.
+
+**Deutsch** · Für den eigenen Code dieses Projekts einschließlich Version 1.3.0 Beta 1 gilt die [GNU General Public License, ausschließlich Version 3](LICENSE) (`GPL-3.0-only`). Du darfst ihn unter diesen Bedingungen nutzen, ändern und weitergeben. Die Lizenz gilt nicht für deine Fotos. [NOTICE.txt](NOTICE.txt) enthält den Geltungsbereich und die Links zum Quellcode.
 
 ## Credits · Komponenten
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 param([string]$Cache, [string]$Zig = "zig", [string]$CaptureOne = 'C:\Program Files\Capture One\Capture One')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
@@ -46,6 +47,7 @@ $avif=Get-Dependency 'https://github.com/AOMediaCodec/libavif/releases/download/
 [IO.Compression.ZipFile]::ExtractToDirectory($avif,"$build\avif")
 New-Item "$app\AVIF" -ItemType Directory | Out-Null
 Copy-Item "$build\avif\avifenc.exe","$build\avif\avifdec.exe",..\AVIF-NOTICES.txt -Destination "$app\AVIF"
+Copy-Item ..\LICENSE,..\NOTICE.txt -Destination $app
 Copy-Item manifest.xml,..\Icon.png -Destination $plugin
 Copy-Item Recipe.xml -Destination "$recipes\JPEGli – sRGB.xml"
 # Use the same post-processing action, with an independent Capture One recipe ID.

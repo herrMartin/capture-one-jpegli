@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 $ErrorActionPreference='Stop'
 $src=$PSScriptRoot
 $build=Get-ChildItem "$src\build-*" -Directory | Where-Object {Test-Path "$($_.FullName)\payload.zip"} | Sort-Object CreationTime -Descending | Select-Object -First 1

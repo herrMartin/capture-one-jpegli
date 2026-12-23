@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include <stdint.h>
 #include <stddef.h>
 size_t makeWebP(const uint8_t *rgba, int width, int height, int quality,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // CI only. No user photographs, persistent options or production output folders.
 import AppKit
 import SwiftUI

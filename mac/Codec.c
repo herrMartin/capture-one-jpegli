@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "Codec.h"
 #include <Accelerate/Accelerate.h>
 #include <webp/encode.h>
