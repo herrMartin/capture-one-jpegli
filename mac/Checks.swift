@@ -47,6 +47,40 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try makeImage(png,600,800,.png)
         try makeImage(jpg,1600,1000,.jpeg)
         try makeImage(tif,1000,1600,.tiff)
+        let wideFile=root.appendingPathComponent("Ramp.tif")
+        let wideSpace=CGColorSpace(name:CGColorSpace.sRGB)!
+        let ctx=CGContext(data:nil,width:256,height:256,bitsPerComponent:16,bytesPerRow:2048,space:wideSpace,
+                          bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue)!
+        let ptr=ctx.data!.assumingMemoryBound(to:UInt16.self)
+        for i in 0..<65536 {
+            ptr[4*i]=UInt16(i);ptr[4*i+1]=UInt16(65535-i);ptr[4*i+2]=12345;ptr[4*i+3]=65535
+        }
+        let dest=CGImageDestinationCreateWithURL(wideFile as CFURL,UTType.tiff.identifier as CFString,1,nil)!
+        CGImageDestinationAddImage(dest,ctx.makeImage()!,nil)
+        try expect(CGImageDestinationFinalize(dest),"16-bit TIFF fixture")
+        let wideSource=CGImageSourceCreateWithURL(wideFile as CFURL,nil)!
+        let wide=try Pixels.read(wideSource,256,256,256,256,false)
+        try expect(wide.wide,"lost TIFF depth")
+        var rgb=[UInt8](repeating:0,count:65536*6)
+        flattenWhite16(wide.raw,&rgb,65536)
+        for i in 0..<65536 {
+            try expect(Int(rgb[i*6])*256+Int(rgb[i*6+1])==i,"16-bit PPM samples")
+        }
+        let narrow=try Pixels.read(wideSource,256,256,256,256,false,false)
+        try expect(!narrow.wide,"8-bit processing")
+        var high=Settings()
+        high.web=true;high.avif=true;high.gamma=true;high.resize=true;high.size=129
+        let triple=try Job(settings:high).convert(wideFile)
+        try expect(triple.count==3,"three formats")
+        for file in triple {try verify(file,129,129,true)}
+        print("QA 65536 TIFF levels, 8-bit switch, 16-bit gamma resize and 10-bit AVIF 4:4:4 with JPG and WebP OK")
+        var only=Settings()
+        only.jpg=false;only.avif=true;only.bits=8;only.avifQuality=75
+        let saved=try JSONDecoder().decode(Settings.self,from:JSONEncoder().encode(only))
+        try expect(saved.bits==8 && saved.avifQuality==75 && saved.formats==["avif"],"AVIF settings round trip")
+        let single=try Job(settings:saved,suffix:"-single").convert(png)
+        try expect(single.count==1 && single[0].pathExtension=="avif","AVIF only")
+        try verify(single[0],600,800,true)
         var s=Settings()
         s.web=true;s.resize=true;s.size=360;s.jpegQuality=85
         let formats=Job(settings:s)
@@ -77,6 +111,19 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try expect(rejected && fm.fileExists(atPath:bad.path),"corrupt input preserved")
         let stageDir=root.appendingPathComponent(stage)
         try fm.createDirectory(at:stageDir,withIntermediateDirectories:false)
+        let wideTemp=stageDir.appendingPathComponent("CaptureOne16.tif")
+        try fm.copyItem(at:wideFile,to:wideTemp)
+        high.bits=8
+        let automatic=try Job(settings:high,export:true).convert(wideTemp)
+        let reference=try Data(contentsOf:triple[0])
+        try expect(automatic.count==3 && !fm.fileExists(atPath:wideTemp.path),"16-bit Capture One triple output")
+        let actual=try Data(contentsOf:automatic[0])
+        try expect(actual==reference,"recipe depth must override standalone depth")
+        let badTemp=stageDir.appendingPathComponent("Unreadable.tif")
+        try Data("invalid".utf8).write(to:badTemp)
+        do {_=try Job(settings:high,export:true).convert(badTemp)} catch {}
+        try expect(fm.fileExists(atPath:badTemp.path),"preserve broken staged TIFF")
+        print("QA AVIF alone, settings, Capture One 16-bit recipe override and damaged TIFF protection OK")
         let temp=stageDir.appendingPathComponent("CaptureOne.tif")
         try fm.copyItem(at:tif,to:temp)
         let delivered=try Job(settings:formats.settings,export:true).convert(temp)
@@ -117,10 +164,20 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         board.releaseGlobally()
         let selectors=(Bundle.main.object(forInfoDictionaryKey:"NSServices") as? [[String:Any]])?.first
         try expect(selectors?["NSMessage"] as? String=="exportImages" && delegate.responds(to:NSSelectorFromString("exportImages:userData:error:")),"service selector")
+        delegate.model.options=high
+        delegate.model.options.bits=16
+        delegate.model.options.size=1080
+        delegate.model.selection=[]
+        delegate.model.status="Ready for TIFF, JPG, PNG and WebP."
         let view=NSHostingController(rootView:MainView(model:delegate.model))
-        view.view.frame=NSRect(x:0,y:0,width:800,height:710)
+        view.view.frame=NSRect(x:0,y:0,width:800,height:765)
         view.view.layoutSubtreeIfNeeded()
         try expect(view.view.fittingSize.width<=800,"window minimum width")
+        let bounds=view.view.bounds
+        if let bitmap=view.view.bitmapImageRepForCachingDisplay(in:bounds) {
+            view.view.cacheDisplay(in:bounds,to:bitmap)
+            try bitmap.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("Mac.png"))
+        }
         print("QA service, multiple Finder URLs and native view layout OK")
         let items=try (0..<16).map {i -> URL in
             let src=i%2==0 ? tif:jpg
@@ -141,7 +198,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
             batch.run(items,job){_,_ in}
             let elapsed=ProcessInfo.processInfo.systemUptime-start
             try expect(batch.count==items.count && batch.errors.isEmpty,"parallel \(batch.errors)")
-            print("BENCH 1.2.1 \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
+            print("BENCH 1.3.0 \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
         }
         let big=root.appendingPathComponent("Large.tif")
         try makeImage(big,6000,4000,.tiff)

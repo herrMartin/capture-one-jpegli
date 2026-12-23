@@ -32,8 +32,8 @@ bundle(){
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>JPEGli</string>
-<key>CFBundleVersion</key><string>1211</string>
-<key>CFBundleShortVersionString</key><string>1.2.1</string>
+<key>CFBundleVersion</key><string>1301</string>
+<key>CFBundleShortVersionString</key><string>1.3.0</string>
 <key>CFBundleIconFile</key><string>JPEGli</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 $doctypes
@@ -62,10 +62,11 @@ for name in "JPEGli" "JPEGli Export";do
     echo '"Export with JPEGli" = "Export with JPEGli";' > "$res/en.lproj/ServicesMenu.strings"
     plutil -lint "$res/de.lproj/ServicesMenu.strings" "$res/en.lproj/ServicesMenu.strings"
   fi
+  cp avifenc avifdec ../../AVIF-NOTICES.txt "$res/"
   cp webp/COPYING "$res/WebP-COPYING.txt"
   cp webp/PATENTS "$res/WebP-PATENTS.txt"
   plutil -lint "$app/Contents/Info.plist"
-  for exe in "$res/cjpegli" "$app/Contents/MacOS/JPEGli"; do
+  for exe in "$res/avifenc" "$res/avifdec" "$res/cjpegli" "$app/Contents/MacOS/JPEGli"; do
     lipo "$exe" -verify_arch arm64
     if otool -L "$exe" | grep -E '/opt/homebrew|/usr/local|@rpath'; then echo 'Non-system dylib';exit 1;fi
   done
@@ -93,6 +94,6 @@ SWIFT
   codesign --force --deep --sign - Checks.app
   "$tools/JPEGli"
 fi
-ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.2.1.zip
-shasum -a 256 JPEGli-Apple-Silicon-1.2.1.zip
+ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.3.0.zip
+shasum -a 256 JPEGli-Apple-Silicon-1.3.0.zip
 

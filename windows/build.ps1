@@ -42,8 +42,23 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 Copy-Item "$build\jxl\bin\cjpegli.exe","$build\jxl\bin\LICENSE*" -Destination $app
 Copy-Item "$build\meta\exiftool-13.69_64" -Destination "$app\ExifTool" -Recurse
 Rename-Item -LiteralPath "$app\ExifTool\exiftool(-k).exe" -NewName exiftool.exe
+$avif=Get-Dependency 'https://github.com/AOMediaCodec/libavif/releases/download/v1.4.2/windows-artifacts.zip' windows-artifacts.zip 'cb2d9fea43dcbab1d0707e3b37eb7b08070ad2fb60a2c188c39ec12382c0484a'
+[IO.Compression.ZipFile]::ExtractToDirectory($avif,"$build\avif")
+New-Item "$app\AVIF" -ItemType Directory | Out-Null
+Copy-Item "$build\avif\avifenc.exe","$build\avif\avifdec.exe",..\AVIF-NOTICES.txt -Destination "$app\AVIF"
 Copy-Item manifest.xml,..\Icon.png -Destination $plugin
 Copy-Item Recipe.xml -Destination "$recipes\JPEGli – sRGB.xml"
+# Use the same post-processing action, with an independent Capture One recipe ID.
+[xml]$wideRecipe=Get-Content Recipe.xml -Raw -Encoding UTF8
+foreach($item in $wideRecipe.OR.E){
+    switch($item.K){
+        'name' {$item.V='JPEGli – sRGB 16 Bit'}
+        'tiffBits' {$item.V='16'}
+        'uniqueIdentifier' {$item.V='local.c1jpegli.srgb16.v1'}
+        'sortIndex' {$item.V='3'}
+    }
+}
+$wideRecipe.Save("$recipes\JPEGli – sRGB 16 Bit.xml")
 & "$fw\csc.exe" @common /t:library "/r:$assembly" "/out:$plugin\C1JPEGli.dll" Lang.cs Core.cs Lanczos.cs WebP.cs Plugin.cs
 if($LASTEXITCODE){throw 'Plugin'}
 $ui=@('/t:winexe','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/win32icon:JPEGli.ico','/resource:..\Icon.png,Logo.png')

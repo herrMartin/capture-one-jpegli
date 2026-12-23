@@ -6,6 +6,13 @@ cd build
 export MACOSX_DEPLOYMENT_TARGET=13.0
 test "$(uname -m)" = arm64
 
+if [[ ! -f macOS-artifacts.zip ]]; then
+  curl -fsSL --retry 3 https://github.com/AOMediaCodec/libavif/releases/download/v1.4.2/macOS-artifacts.zip -o macOS-artifacts.zip
+fi
+echo '41f9a3db7b7697aa4f9c83d5e07a1b2e00f28f23676d3f27698eef766689a6b6  macOS-artifacts.zip' | shasum -a 256 -c -
+unzip -qo macOS-artifacts.zip avifenc avifdec
+chmod +x avifenc avifdec
+
 # Only reuse the signed tool binaries and their resource files, never old UI code.
 # This keeps the encoder version fixed for repeatable timing comparisons.
 if [[ ! -f tools.zip ]]; then

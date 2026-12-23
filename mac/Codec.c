@@ -71,3 +71,49 @@ int resizeRGBA(const uint8_t *src,int w,int h,uint8_t *dst,int dw,int dh,int gam
     free(b);
     return err;
 }
+
+// RGBA16 is native-endian, premultiplied. Only the WebP branch reduces
+// to bytes. P6 expects three big-endian unsigned words per pixel.
+void webPixels8(const uint8_t *input,uint8_t *out,size_t count) {
+    const uint16_t *src=(const uint16_t *)input;
+    for(size_t i=0;i<4*count;i++)out[i]=(src[i]+128u)/257u;
+}
+void flattenWhite16(const uint8_t *input,uint8_t *out,size_t count) {
+    const uint16_t *src=(const uint16_t *)input;
+    for(size_t i=0;i<4*count;i+=4){
+        unsigned matte=65535-src[i+3];
+        for(int c=0;c<3;c++){
+            unsigned v=matte+src[i+c];
+            if(v>65535)v=65535;
+            *out++=(uint8_t)(v>>8); *out++=(uint8_t)v;
+        }
+    }
+}
+int resizeRGBA16(const uint8_t *input,int w,int h,uint8_t *output,int dw,int dh,int gamma) {
+    const uint16_t *src=(const uint16_t *)input;
+    uint16_t *dst=(uint16_t *)output;
+    size_t n=(size_t)w*h, m=(size_t)dw*dh;
+    float *a=malloc(n*4*sizeof(float)), *b=malloc(m*4*sizeof(float));
+    if(!a||!b){free(a);free(b);return -1;}
+    for(size_t i=0;i<4*n;i+=4){
+        float alpha=src[i+3]/65535.f;
+        for(int c=0;c<3;c++){
+            float v=src[i+c]/65535.f;
+            a[i+c]=(gamma && alpha>0)?linear(clamp(v/alpha))*alpha:v;
+        }
+        a[i+3]=alpha;
+    }
+    vImage_Buffer in={a,h,w,16u*w},out={b,dh,dw,16u*dw};
+    int err=(int)vImageScale_ARGBFFFF(&in,&out,NULL,kvImageDoNotTile);
+    free(a);
+    if(!err)for(size_t i=0;i<4*m;i+=4){
+        float alpha=clamp(b[i+3])*65535.f;
+        for(int c=0;c<3;c++){
+            float v=b[i+3]>0?clamp(b[i+c]/b[i+3]):0;
+            dst[i+c]=(uint16_t)((gamma?srgb(v):v)*alpha+.5f);
+        }
+        dst[i+3]=(uint16_t)(alpha+.5f);
+    }
+    free(b);
+    return err;
+}

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import Darwin
 
 let project=URL(string:"https://github.com/herrMartin/capture-one-jpegli")!
-let version=(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2.1")+" Beta 1"
+let version=(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.3.0")+" Beta 1"
 let accent=Color(red:0.14,green:0.72,blue:0.68)
 let types:[UTType]=[.jpeg,.tiff,.png,.webP]
 
@@ -51,10 +51,10 @@ final class Model: ObservableObject {
     private var incoming=[URL]()
     private var scheduled:DispatchWorkItem?
     var suffix:String {add ? tail : ""}
-    var enabled:Bool {options.jpg || options.web}
+    var enabled:Bool {options.jpg || options.web || options.avif}
 
     func save(){
-        do {try options.save();status=tr("Formate, Qualität und Bildgröße für App und Capture One gespeichert.","Formats, quality and image size saved for the app and Capture One.")}
+        do {try options.save();status=tr("Gespeichert. In Capture One gilt die Bittiefe des TIFF-Rezepts.","Settings saved. Capture One uses the TIFF recipe depth.")}
         catch {status=error.localizedDescription}
     }
     func choose(){
@@ -175,6 +175,23 @@ struct FormatCard:View {
 struct MainView:View {
     @ObservedObject var model:Model
     @State private var hovering=false
+    var precision:some View {
+        GroupBox {
+            HStack(spacing:12){
+                Picker(tr("Verarbeitung","Processing"),selection:$model.options.bits){
+                    Text(tr("8 Bit/Kanal","8 bits/channel")).tag(8)
+                    Text(tr("16 Bit/Kanal","16 bits/channel")).tag(16)
+                }.fixedSize()
+                Divider().frame(height:20)
+                Toggle(tr("AVIF · 10 Bit","AVIF · 10-bit"),isOn:$model.options.avif).toggleStyle(.checkbox).font(.headline)
+                HStack {
+                    Slider(value:Binding(get:{Double(model.options.avifQuality)},set:{model.options.avifQuality=Int($0.rounded())}),in:0...100,step:1)
+                        .accessibilityLabel(tr("AVIF-Qualität","AVIF quality"))
+                    Stepper(String(model.options.avifQuality),value:$model.options.avifQuality,in:0...100).monospacedDigit().fixedSize()
+                }.disabled(!model.options.avif)
+            }.padding(7)
+        }
+    }
     var sizing:some View {
         GroupBox {
             VStack(alignment:.leading,spacing:10) {
@@ -271,6 +288,7 @@ struct MainView:View {
                         FormatCard(title:"JPG · JPEGli",web:false,on:$model.options.jpg,value:$model.options.jpegQuality,lossless:.constant(false))
                         FormatCard(title:"WebP",web:true,on:$model.options.web,value:$model.options.webQuality,lossless:$model.options.lossless)
                     }
+                    precision
                     sizing
                     location
                     dropArea
@@ -280,7 +298,7 @@ struct MainView:View {
                 Text(tr("Temporäre TIFFs aus ","Temporary TIFFs from ")+stage).foregroundStyle(.secondary)
             }
             ProgressView(value:model.progress).progressViewStyle(.linear)
-            Text(model.enabled ? model.status:tr("Bitte JPG oder WebP auswählen.","Select JPG or WebP.")).lineLimit(2).truncationMode(.middle).font(.callout)
+            Text(model.enabled ? model.status:tr("Bitte JPG, WebP oder AVIF auswählen.","Select JPG, WebP or AVIF.")).lineLimit(2).truncationMode(.middle).font(.callout)
             HStack {
                 Button(tr("Ziel im Finder zeigen","Show in Finder")){if let dir=model.last {NSWorkspace.shared.open(dir)}}.disabled(model.last==nil)
                 Spacer()
@@ -332,8 +350,8 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate,NSToolbarDe
         w.styleMask=[.titled,.resizable,.closable,.miniaturizable]
         w.title=bridge ? "JPEGli Export":"JPEGli"
         w.isReleasedWhenClosed=false
-        w.contentMinSize=bridge ? NSSize(width:480,height:275):NSSize(width:690,height:680)
-        w.setContentSize(bridge ? NSSize(width:540,height:290):NSSize(width:800,height:710))
+        w.contentMinSize=bridge ? NSSize(width:480,height:275):NSSize(width:710,height:720)
+        w.setContentSize(bridge ? NSSize(width:540,height:290):NSSize(width:800,height:765))
         w.center();w.setFrameAutosaveName(bridge ? "JPEGliExport12":"JPEGliMain12")
         w.delegate=self
         if !bridge {

@@ -12,7 +12,7 @@ let picked=language.runModal()
 if picked == .alertThirdButtonReturn {exit(0)}
 if picked == .alertSecondButtonReturn {Language.english.toggle()}
 let choice=NSAlert()
-choice.messageText=tr("JPEGli 1.2.1 Beta installieren","Install JPEGli 1.2.1 Beta")
+choice.messageText=tr("JPEGli 1.3.0 Beta installieren","Install JPEGli 1.3.0 Beta")
 choice.informativeText=tr("Beide Varianten enthalten die App und den Finder-Dienst „Mit JPEGli exportieren“. Installation in deinem Programme-Ordner. Die Integration ergänzt JPEGli Export für „Öffnen mit“ in Capture One.","Both options install the app and the Export with JPEGli Finder service in your user Applications folder. The integration adds JPEGli Export for Open With in Capture One.")
 choice.addButton(withTitle:tr("Nur App","App only"))
 choice.addButton(withTitle:"App + Capture One")
@@ -53,7 +53,7 @@ do {
     NSUpdateDynamicServices()
     let report=NSAlert()
     report.messageText=tr("JPEGli ist installiert.","JPEGli is installed.")
-    report.informativeText=both ? tr("Einmal in Capture One ein Rezept mit TIFF (8 Bit, sRGB), Unterordner _C1-JPEGli-TIFF und „Öffnen mit → JPEGli Export“ anlegen. Nur temporäre TIFFs in diesem Ordner ablegen.","In Capture One, create an 8-bit sRGB TIFF recipe using the _C1-JPEGli-TIFF subfolder and Open With → JPEGli Export. Only store temporary TIFFs in that folder.") : tr("Wähle im Finder „Dienste → Mit JPEGli exportieren“ oder „Öffnen mit → JPEGli“.","In Finder, choose Services → Export with JPEGli or Open With → JPEGli.")
+    report.informativeText=both ? tr("Einmal in Capture One ein Rezept mit TIFF (8 oder 16 Bit, sRGB), Unterordner _C1-JPEGli-TIFF und „Öffnen mit → JPEGli Export“ anlegen. Nur temporäre TIFFs in diesem Ordner ablegen.","In Capture One, create an 8-bit or 16-bit sRGB TIFF recipe using the _C1-JPEGli-TIFF subfolder and Open With → JPEGli Export. Only store temporary TIFFs in that folder.") : tr("Wähle im Finder „Dienste → Mit JPEGli exportieren“ oder „Öffnen mit → JPEGli“.","In Finder, choose Services → Export with JPEGli or Open With → JPEGli.")
     report.runModal()
     NSWorkspace.shared.activateFileViewerSelecting([dir.appendingPathComponent("JPEGli.app")])
 } catch {NSAlert(error:error).runModal();exit(1)}

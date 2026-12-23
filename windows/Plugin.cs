@@ -36,8 +36,8 @@ public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
     public IEnumerable<ElementsGroup> GetSettings() {
         Lang.English=Lang.Read();
         return new[]{new ElementsGroup("options","JPEGli Export",new Element[]{
-            new TextItem("quality",Lang.T("JPG-Qualität (1 bis 100)")){Value=Jpegli.Quality.ToString(),InformativeText=Lang.T("90 ist der Startwert. Kleinere Werte ergeben meist kleinere Dateien.")},
-            new ButtonItem("open",Lang.T("JPG, WebP und Bildgröße einstellen"))
+            new TextItem("quality",Lang.T("JPG-Qualität (1 bis 100)")){Value=Jpegli.Quality.ToString(),InformativeText=Lang.T("8 oder 16 Bit pro Kanal im TIFF-Rezept wählen. JPEGli übernimmt die Bittiefe automatisch.")},
+            new ButtonItem("open",Lang.T("JPG, WebP, AVIF und Größe einstellen"))
         })};
     }
     public bool UpdateSettings(string id,object value) {

@@ -17,10 +17,15 @@ let stage = "_C1-JPEGli-TIFF"
 let resources = Bundle.main.resourceURL!
 
 struct Settings: Codable {
+    // Optional backing fields keep previously saved options2 records decodable.
+    private var depth:Int?, avifEnabled:Bool?, qualityAVIF:Int?
+    var bits:Int {get{depth ?? 16} set{depth=newValue}}
+    var avif:Bool {get{avifEnabled ?? false} set{avifEnabled=newValue}}
+    var avifQuality:Int {get{qualityAVIF ?? 80} set{qualityAVIF=newValue}}
     var jpg=true, web=false, lossless=false, resize=false, gamma=false
     var jpegQuality=90, webQuality=72, size=1080, axis=0, direction=0
-    var formats:[String] { (jpg ? ["jpg"] : []) + (web ? ["webp"] : []) }
-    var title:String { formats.map{$0=="jpg" ? "JPG":"WebP"}.joined(separator:" + ") }
+    var formats:[String] { (jpg ? ["jpg"] : []) + (web ? ["webp"] : []) + (avif ? ["avif"] : []) }
+    var title:String { formats.map{$0=="webp" ? "WebP":$0.uppercased()}.joined(separator:" + ") }
     static func load() -> Settings {
         defaults.synchronize()
         if let d=defaults.data(forKey:"options2"), let s=try? JSONDecoder().decode(Self.self,from:d) {return s}
@@ -30,8 +35,8 @@ struct Settings: Codable {
         return s
     }
     func validate() throws {
-        guard jpg || web else { throw Problem(tr("Wähle mindestens ein Ausgabeformat.","Select at least one output format.")) }
-        guard (1...100).contains(jpegQuality), (0...100).contains(webQuality),
+        guard jpg || web || avif else { throw Problem(tr("Wähle mindestens ein Ausgabeformat.","Select at least one output format.")) }
+        guard (bits==8 || bits==16), (0...100).contains(avifQuality), (1...100).contains(jpegQuality), (0...100).contains(webQuality),
               (1...65535).contains(size), (0...1).contains(axis), (0...2).contains(direction)
         else {throw Problem(tr("Bitte Qualität und Zielgröße prüfen.","Check quality and target dimensions."))}
     }
@@ -49,7 +54,7 @@ struct Settings: Codable {
         if direction==0 {scale=min(1,scale)}
         if direction==1 {scale=max(1,scale)}
         let x=max(1,Int((Double(w)*scale).rounded())), y=max(1,Int((Double(h)*scale).rounded()))
-        let limit=web ? 16383:65535
+        let limit=(web || avif) ? 16383:65535
         guard x<=limit,y<=limit,x*y<=160000000 else {throw Problem(tr("Ausgabe zu groß. Maximal \(limit) px je Seite und 160 MP.","Output too large. Maximum \(limit) px per side and 160 MP."))}
         return (x,y)
     }
@@ -71,49 +76,98 @@ final class MemoryGate {
 }
 final class Pixels {
     let w:Int,h:Int,raw:UnsafeMutablePointer<UInt8>
-    init(_ width:Int,_ height:Int) throws {
+    let wide:Bool
+    let colorSpace:CGColorSpace
+    var strideBytes:Int {w*(wide ? 8:4)}
+    var bitmapFlags:UInt32 {
+        CGImageAlphaInfo.premultipliedLast.rawValue | (wide ? CGBitmapInfo.byteOrder16Little.rawValue:CGBitmapInfo.byteOrder32Big.rawValue)
+    }
+    init(_ width:Int,_ height:Int,_ use16:Bool,_ space:CGColorSpace) throws {
+        wide=use16;colorSpace=space
         w=width; h=height
-        guard let ptr=calloc(w*h,4) else {throw Problem(tr("Nicht genug Arbeitsspeicher.","Insufficient memory."))}
+        guard let ptr=calloc(w*h,use16 ? 8:4) else {throw Problem(tr("Nicht genug Arbeitsspeicher.","Insufficient memory."))}
         raw=ptr.assumingMemoryBound(to:UInt8.self)
     }
     deinit {free(raw)}
-    static func read(_ source:CGImageSource,_ w:Int,_ h:Int,_ tw:Int,_ th:Int,_ gamma:Bool) throws -> Pixels {
+    static func read(_ source:CGImageSource,_ w:Int,_ h:Int,_ tw:Int,_ th:Int,_ gamma:Bool,_ allow16:Bool=true) throws -> Pixels {
         guard let image=CGImageSourceCreateImageAtIndex(source,0,[kCGImageSourceShouldCache:false] as CFDictionary),
               let space=image.colorSpace, image.width==w,image.height==h,
               space.model == .rgb || space.model == .indexed || space.model == .monochrome
         else {throw Problem(tr("Ein einzelnes RGB-Bild wählen.","Select a single RGB image."))}
-        let rgba=try Pixels(w,h)
+        let wide=allow16 && image.bitsPerComponent>8
         let rgb=space.model == .rgb ? space : CGColorSpace(name:CGColorSpace.sRGB)!
-        guard let ctx=CGContext(data:rgba.raw,width:w,height:h,bitsPerComponent:8,bytesPerRow:4*w,space:rgb,
-                                bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+        let rgba=try Pixels(w,h,wide,rgb)
+        guard let ctx=CGContext(data:rgba.raw,width:w,height:h,bitsPerComponent:wide ? 16:8,bytesPerRow:rgba.strideBytes,space:rgb,
+                                bitmapInfo:rgba.bitmapFlags)
         else {throw Problem(tr("Farbraum konnte nicht verarbeitet werden.","Unable to process the color space."))}
         ctx.setBlendMode(.copy)
         ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
         guard CGImageSourceGetStatusAtIndex(source,0) == .statusComplete else {throw Problem(tr("Bild ist unvollständig.","Incomplete image."))}
         if w==tw && h==th {return rgba}
-        let result=try Pixels(tw,th)
-        guard resizeRGBA(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0)==0
+        let result=try Pixels(tw,th,wide,rgb)
+        let status = wide
+            ? resizeRGBA16(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0)
+            : resizeRGBA(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0)
+        guard status==0
         else {throw Problem(tr("Skalierung fehlgeschlagen.","Resizing failed."))}
         return result
     }
     func writeWeb(_ url:URL,_ s:Settings) throws {
+        if wide {
+            let bytes=try Pixels(w,h,false,colorSpace)
+            webPixels8(raw,bytes.raw,w*h)
+            try bytes.writeWeb(url,s)
+            return
+        }
         var encoded:UnsafeMutablePointer<UInt8>?
         let n=makeWebP(raw,Int32(w),Int32(h),Int32(s.webQuality),s.lossless ? 1:0,&encoded)
         guard n>0,let p=encoded else {throw Problem(tr("WebP konnte nicht erstellt werden.","Could not create WebP."))}
         defer {releaseWebP(p)}
         try Data(bytesNoCopy:p,count:n,deallocator:.none).write(to:url,options:.withoutOverwriting)
     }
+    func writeAvif(_ url:URL,_ quality:Int) throws {
+        let png=url.appendingPathExtension("png")
+        defer{try? fm.removeItem(at:png)}
+        guard let ctx=CGContext(data:raw,width:w,height:h,bitsPerComponent:wide ? 16:8,bytesPerRow:strideBytes,space:colorSpace,bitmapInfo:bitmapFlags),
+              let image=ctx.makeImage(),
+              let dest=CGImageDestinationCreateWithURL(png as CFURL,UTType.png.identifier as CFString,1,nil)
+        else {throw Problem(tr("PNG-Erstellung fehlgeschlagen.","PNG creation failed."))}
+        CGImageDestinationAddImage(dest,image,nil)
+        guard CGImageDestinationFinalize(dest) else {throw Problem(tr("PNG unvollständig.","Incomplete PNG."))}
+        let handle=try FileHandle(forReadingFrom:png)
+        defer {try? handle.close()}
+        try handle.seek(toOffset:24)
+        let header=try handle.read(upToCount:1)
+        guard header?.first == (wide ? 16:8) else {throw Problem(tr("Ungültige PNG-Bittiefe.","Invalid PNG bit depth."))}
+        _=try runAvif("avifenc",["-d","10","-y","444","--qalpha","100","-q",String(quality),"-s","6","--no-overwrite",png.path,url.path])
+    }
     func writeRGB(_ stream:FileHandle) throws {
-        try stream.write(contentsOf:Data("P6\n\(w) \(h)\n255\n".utf8))
+        let maximum=wide ? 65535:255
+        let components=wide ? 6:3
+        try stream.write(contentsOf:Data("P6\n\(w) \(h)\n\(maximum)\n".utf8))
         let lines=min(64,h)
-        let rgb=UnsafeMutablePointer<UInt8>.allocate(capacity:w*lines*3)
+        let rgb=UnsafeMutablePointer<UInt8>.allocate(capacity:w*lines*components)
         defer {rgb.deallocate()}
         for y in stride(from:0,to:h,by:lines) {
             let count=w*min(lines,h-y)
-            flattenWhite(raw+4*w*y,rgb,count)
-            try stream.write(contentsOf:Data(bytesNoCopy:rgb,count:3*count,deallocator:.none))
+            if wide {flattenWhite16(raw+strideBytes*y,rgb,count)}
+            else {flattenWhite(raw+strideBytes*y,rgb,count)}
+            try stream.write(contentsOf:Data(bytesNoCopy:rgb,count:components*count,deallocator:.none))
         }
     }
+}
+func runAvif(_ name:String,_ args:[String]) throws -> String {
+    let p=Process(), pipe=Pipe()
+    p.executableURL=resources.appendingPathComponent(name)
+    p.arguments=["-j","2"]+args
+    p.standardOutput=pipe;p.standardError=pipe
+    try p.run()
+    let timeout=watchdog(p,240)
+    defer {timeout.cancel()}
+    let report=String(decoding:pipe.fileHandleForReading.readDataToEndOfFile(),as:UTF8.self)
+    p.waitUntilExit()
+    guard p.terminationStatus==0 else {throw Problem(name+" "+report)}
+    return report
 }
 func jpeg(_ input:URL,_ output:URL,_ pixels:Pixels?,_ quality:Int) throws {
     let p=Process(), pipe=Pipe()
@@ -202,6 +256,14 @@ func dimensions(_ source:CGImageSource) throws -> (Int,Int,Int) {
 }
 
 func verify(_ file:URL,_ w:Int,_ h:Int,_ full:Bool) throws {
+    if file.pathExtension=="avif" {
+        let fields=try runAvif("avifdec",["--info",file.path]).split(separator:"\n").map {
+            String($0).replacingOccurrences(of:" ",with:"").replacingOccurrences(of:"*",with:"")
+        }
+        guard fields.contains("Resolution:\(w)x\(h)"),fields.contains("BitDepth:10"),fields.contains("Format:YUV444")
+        else {throw Problem(tr("AVIF-Prüfung fehlgeschlagen.","AVIF verification failed."))}
+        return
+    }
     guard let src=CGImageSourceCreateWithURL(file as CFURL,nil) else {throw Problem(tr("Ausgabe nicht lesbar.","Cannot read output."))}
     let (x,y,_)=try dimensions(src)
     guard x==w,y==h,CGImageSourceGetStatus(src) == .statusComplete else {throw Problem(tr("Bildmaße oder Dateistatus fehlerhaft.","Invalid dimensions or file status."))}
@@ -277,16 +339,22 @@ struct Job {
         let (tw,th)=try settings.dimensions(w,h,orientation)
         let scaled=w != tw || h != th
         let gamma=settings.gamma && scaled
-        let reserve=w*h*(gamma ? 26:10)+tw*th*(gamma ? 38:23)+32*1024*1024
+        let allow16=export || settings.bits==16
+        let properties=CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [String:Any]
+        let wide=allow16 && ((properties?[kCGImagePropertyDepth as String] as? Int) ?? 16)>8
+        let sourceCost=wide ? (scaled ? 34:18):(gamma ? 26:10)
+        let targetCost=(wide ? (scaled ? 46:31):(gamma ? 38:23))+(settings.avif ? 80:0)
+        let reserve=w*h*sourceCost+tw*th*targetCost+32*1024*1024
         let base=targets(file)
         let temp=zip(base,settings.formats).map{u,ext in u.deletingLastPathComponent().appendingPathComponent(".jpegli-"+UUID().uuidString+"."+ext)}
         defer {for f in temp {try? fm.removeItem(at:f)}}
         try MemoryGate.shared.withSpace(reserve) {
             try autoreleasepool {
-                let direct = !scaled && !settings.web && uti==UTType.jpeg.identifier
-                let pixels = direct ? nil : try Pixels.read(source,w,h,tw,th,gamma)
+                let direct = !scaled && !settings.web && !settings.avif && uti==UTType.jpeg.identifier
+                let pixels = direct ? nil : try Pixels.read(source,w,h,tw,th,gamma,allow16)
                 if settings.jpg {try jpeg(file,temp[0],pixels,settings.jpegQuality)}
-                if settings.web {try pixels!.writeWeb(temp.last!,settings)}
+                if settings.web {try pixels!.writeWeb(temp[settings.jpg ? 1:0],settings)}
+                if settings.avif {try pixels!.writeAvif(temp.last!,settings.avifQuality)}
                 for f in temp {
                     try metadata.copy(file,f)
                     try verify(f,tw,th,replace || export)
@@ -332,7 +400,7 @@ final class Batch {
     var cancelled:Bool {lock.lock();defer{lock.unlock()};return stopped}
     func stop(){lock.lock();stopped=true;lock.unlock()}
     func run(_ files:[URL],_ job:Job,_ tick:@escaping (Int,String)->Void) {
-        queue.maxConcurrentOperationCount=Self.workers
+        queue.maxConcurrentOperationCount=job.settings.avif ? min(2,Self.workers):Self.workers
         queue.qualityOfService = .userInitiated
         for file in files {
             queue.addOperation {

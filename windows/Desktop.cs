@@ -39,16 +39,16 @@ class QualityBar:Control {
     protected override void OnLostFocus(EventArgs e){Invalidate();}
 }
 class Desktop:Form {
-    const string Version="1.2.1 Beta 1";
+    const string Version="1.3.0 Beta 1";
     static readonly Color bg=Color.FromArgb(6,10,35),card=Color.FromArgb(18,26,57),light=Color.FromArgb(175,193,221),
        mint=Color.FromArgb(91,248,202),ink=Color.FromArgb(4,23,42),field=Color.FromArgb(33,46,81),danger=Color.FromArgb(255,176,132);
-    NumericUpDown number,webNumber,dimension;
-    QualityBar bar,webBar;
+    NumericUpDown number,webNumber,avifNumber,dimension;
+    QualityBar bar,webBar,avifBar;
     Label feedback,preview,folderLabel,measure;
-    ComboBox axis,direction,language;
+    ComboBox axis,direction,language,depth;
     ProgressBar progress;
     TextBox suffix;
-    CheckBox use,jpg,web,lossless,resize,gamma;
+    CheckBox use,jpg,web,avif,lossless,resize,gamma;
     Button[] modes=new Button[3];
     Button drop,browse,stop,showFolder,save,clear;
     string folder="",last="";int mode;bool busy;volatile bool cancel;
@@ -98,16 +98,16 @@ class Desktop:Form {
         c.FontChanged+=delegate{c.ItemHeight=c.Font.Height+3;};c.ItemHeight=c.Font.Height+3;
         c.Items.AddRange(items);c.SelectedIndex=selected;return c;
     }
-    QualityBar Slider(int x,int shift,NumericUpDown n){
-        var b=Put(new QualityBar{Minimum=(int)n.Minimum,Value=(int)n.Value,BackColor=card,AccessibleName=n.AccessibleName},x,148,308,40,1,shift);
+    QualityBar Slider(int x,int shift,NumericUpDown n,int y=148,int width=308,int stretch=1){
+        var b=Put(new QualityBar{Minimum=(int)n.Minimum,Value=(int)n.Value,BackColor=card,AccessibleName=n.AccessibleName},x,y,width,40,stretch,shift);
         b.Change=v=>n.Value=Math.Max((int)n.Minimum,Math.Min(100,v));
         n.ValueChanged+=delegate{b.Value=(int)n.Value;b.Invalidate();};return b;
     }
     float scale;int extraX,extraY;
     void Arrange(){
         if(WindowState==FormWindowState.Minimized||drop==null)return;
-        scale=Math.Min(ClientSize.Width/920f,ClientSize.Height/714f);
-        extraX=ClientSize.Width-(int)Math.Round(920*scale);extraY=ClientSize.Height-(int)Math.Round(714*scale);
+        scale=Math.Min(ClientSize.Width/920f,ClientSize.Height/790f);
+        extraX=ClientSize.Width-(int)Math.Round(920*scale);extraY=ClientSize.Height-(int)Math.Round(790*scale);
         SuspendLayout();foreach(var a in layout)a(scale,extraX,extraY);ResumeLayout(false);Invalidate(true);
     }
     void Card(Graphics g,int x,int y,int w,int h,int shift,int stretch){
@@ -121,7 +121,8 @@ class Desktop:Form {
         base.OnPaint(e);if(scale<=0)return;
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
         Card(g,24,94,429,132,0,1);Card(g,467,94,429,132,1,1);
-        Card(g,24,240,872,116,0,2);Card(g,24,370,872,143,0,2);
+        Card(g,24,240,872,62,0,2);
+        Card(g,24,316,872,116,0,2);Card(g,24,446,872,143,0,2);
     }
     public Desktop(){
         SuspendLayout();DoubleBuffered=true;Text="JPEGli "+Version+" · Windows";BackColor=bg;ForeColor=Color.White;
@@ -129,16 +130,18 @@ class Desktop:Form {
         AutoScaleMode=AutoScaleMode.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         using(var g=CreateGraphics())dpi=Math.Max(1,g.DpiX/96f);
         var area=Screen.FromControl(this).WorkingArea;
-        float init=Math.Min(Math.Max(1.05f,dpi),Math.Min((area.Width-32)/920f,(area.Height-54)/714f));
-        ClientSize=new Size((int)(920*init),(int)(714*init));
-        MinimumSize=SizeFromClientSize(new Size(Math.Min(ClientSize.Width,828),Math.Min(ClientSize.Height,643)));
+        float init=Math.Min(Math.Max(1.05f,dpi),Math.Min((area.Width-32)/920f,(area.Height-54)/790f));
+        ClientSize=new Size((int)(920*init),(int)(790*init));
+        MinimumSize=SizeFromClientSize(new Size(Math.Min(ClientSize.Width,828),Math.Min(ClientSize.Height,710)));
         Options o;bool reset=false;
         try{o=Options.Load();}catch{o=new Options();reset=true;}
         var logo=Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo.png");
         Put(new PictureBox{Image=Image.FromStream(logo),SizeMode=PictureBoxSizeMode.Zoom},25,15,62,62);
         L("JPEGli",100,11,101,41,30,Color.White,true);
-        L("v"+Version,203,19,189,29,15,mint,true);
-        L(Lang.T("TIFF, JPG, PNG und WebP"),102,51,400,24,15,light);
+        L("v"+Version,203,19,117,29,15,mint,true);
+        L(Lang.T("TIFF, JPG, PNG und WebP"),102,51,215,24,15,light);
+        L(Lang.T("Verarbeitung"),328,12,150,22,14,light,false,0,2);
+        depth=MenuList(Lang.T("Bittiefe pro Kanal"),new[]{Lang.T("8 Bit/Kanal"),Lang.T("16 Bit/Kanal")},o.Bits==16?1:0,328,38,146,2);
         language=MenuList("Language / Sprache",new[]{"Deutsch","English"},Lang.English?1:0,488,31,135,2);
         language.SelectedIndexChanged+=delegate{ChangeLanguage();};
         Btn("GitHub  ↗",636,28,122,37,delegate{try{Process.Start(new ProcessStartInfo("https://github.com/herrMartin/capture-one-jpegli"){UseShellExecute=true});}catch(Exception e){MessageBox.Show(e.Message);}},0,2);
@@ -152,33 +155,37 @@ class Desktop:Form {
         webNumber=Num(Lang.T("WebP-Qualität"),802,152,74,0,100,o.WebQuality,2);webBar=Slider(484,1,webNumber);
         L(Lang.T("Kleinere Datei"),488,187,171,26,14,light,false,0,1);
         L(Lang.T("Mehr Details"),709,187,144,26,14,light,false,0,2);
-        resize=Box(Lang.T("Größe ändern"),45,251,198,o.Resize,0,18);
-        measure=L(Lang.T("Lanczos-3  ·  Proportionen beibehalten"),249,252,385,29,15,light,false,2);
-        gamma=Box(Lang.T("Gammakorrektur"),688,251,190,o.Gamma,2);
-        axis=MenuList(Lang.T("Vorgabe"),new[]{Lang.T("Breite"),Lang.T("Höhe")},o.Height?1:0,45,300,155);
-        dimension=Num(Lang.T("Pixel"),214,298,114,1,65535,o.Size,0);
-        L("px",338,299,38,28,16,light);
-        direction=MenuList(Lang.T("Skalierung"),new[]{Lang.T("Nur verkleinern"),Lang.T("Nur vergrößern"),Lang.T("Vergrößern und verkleinern")},o.Direction,388,300,287,0,2);
-        L("Lanczos-3",708,298,161,29,16,mint,true,0,2);
-        L(Lang.T("Speicherort"),45,383,149,32,18,Color.White,true);
+        avif=Box(Lang.T("AVIF  ·  10 Bit"),45,255,184,o.Avif,0,19);
+        L(Lang.T("Qualität"),250,255,93,32,15,light);
+        avifNumber=Num(Lang.T("AVIF-Qualität"),802,255,74,0,100,o.AvifQuality,2);
+        avifBar=Slider(348,0,avifNumber,251,443,2);
+        resize=Box(Lang.T("Größe ändern"),45,327,198,o.Resize,0,18);
+        measure=L(Lang.T("Lanczos-3  ·  Proportionen beibehalten"),249,328,385,29,15,light,false,2);
+        gamma=Box(Lang.T("Gammakorrektur"),688,327,190,o.Gamma,2);
+        axis=MenuList(Lang.T("Vorgabe"),new[]{Lang.T("Breite"),Lang.T("Höhe")},o.Height?1:0,45,376,155);
+        dimension=Num(Lang.T("Pixel"),214,374,114,1,65535,o.Size,0);
+        L("px",338,375,38,28,16,light);
+        direction=MenuList(Lang.T("Skalierung"),new[]{Lang.T("Nur verkleinern"),Lang.T("Nur vergrößern"),Lang.T("Vergrößern und verkleinern")},o.Direction,388,376,287,0,2);
+        L("Lanczos-3",708,374,161,29,16,mint,true,0,2);
+        L(Lang.T("Speicherort"),45,459,149,32,18,Color.White,true);
         string[] labels={Lang.T("Neben Original"),Lang.T("Eigener Ordner"),Lang.T("Original ersetzen")};
-        for(int i=0;i<3;i++){int j=i;modes[i]=Btn(labels[i],208+224*i,382,217,36,delegate{if(j==1&&folder==""&&!ChooseFolder())return;mode=j;UpdateTarget();},0,2);}
-        folderLabel=L("",45,424,716,33,15,light,false,2);
-        browse=Btn(Lang.T("Ändern"),775,425,98,31,delegate{ChooseFolder();UpdateTarget();},0,2);
-        use=Box(Lang.T("Namenszusatz"),45,465,159,true);
-        suffix=Put(new TextBox{Text="-JPEGli",MaxLength=70,BorderStyle=BorderStyle.FixedSingle,Font=F(16),BackColor=field,ForeColor=Color.White,AccessibleName=Lang.T("Namenszusatz")},208,468,216,30);
-        preview=L("",445,464,432,33,15,mint,false,2);
-        drop=Btn(Lang.T("↓   Bilder hier ablegen oder auswählen"),24,528,872,67,Pick,2,0,2,20);
+        for(int i=0;i<3;i++){int j=i;modes[i]=Btn(labels[i],208+224*i,458,217,36,delegate{if(j==1&&folder==""&&!ChooseFolder())return;mode=j;UpdateTarget();},0,2);}
+        folderLabel=L("",45,500,716,33,15,light,false,2);
+        browse=Btn(Lang.T("Ändern"),775,501,98,31,delegate{ChooseFolder();UpdateTarget();},0,2);
+        use=Box(Lang.T("Namenszusatz"),45,541,159,true);
+        suffix=Put(new TextBox{Text="-JPEGli",MaxLength=70,BorderStyle=BorderStyle.FixedSingle,Font=F(16),BackColor=field,ForeColor=Color.White,AccessibleName=Lang.T("Namenszusatz")},208,544,216,30);
+        preview=L("",435,540,445,33,14,mint,false,2);
+        drop=Btn(Lang.T("↓   Bilder hier ablegen oder auswählen"),24,604,872,67,Pick,2,0,2,20);
         drop.BackColor=Color.FromArgb(10,45,65);drop.ForeColor=mint;drop.FlatAppearance.BorderSize=1;drop.FlatAppearance.BorderColor=mint;
         drop.FlatAppearance.MouseOverBackColor=Color.FromArgb(12,65,84);
-        feedback=L(reset?Lang.T("Einstellungen nicht lesbar. Bitte neu speichern."):Lang.T("Bereit für einzelne Bilder oder ganze Stapel."),25,602,870,28,15,light,false,2,0,1);
-        progress=Put(new ProgressBar{Style=ProgressBarStyle.Continuous},25,635,870,6,2,0,1);
-        showFolder=Btn(Lang.T("Zielordner öffnen"),24,655,185,39,delegate{if(Directory.Exists(last))Process.Start("explorer.exe","\""+last+"\"");},0,0,1);
+        feedback=L(reset?Lang.T("Einstellungen nicht lesbar. Bitte neu speichern."):Lang.T("Bereit für einzelne Bilder oder ganze Stapel."),25,678,870,28,15,light,false,2,0,1);
+        progress=Put(new ProgressBar{Style=ProgressBarStyle.Continuous},25,711,870,6,2,0,1);
+        showFolder=Btn(Lang.T("Zielordner öffnen"),24,731,185,39,delegate{if(Directory.Exists(last))Process.Start("explorer.exe","\""+last+"\"");},0,0,1);
         showFolder.Enabled=false;
-        stop=Btn(Lang.T("Anhalten"),228,655,160,39,delegate{cancel=true;stop.Enabled=false;feedback.Text=Lang.T("Laufende Bilder werden noch abgeschlossen.");},0,0,1);stop.Visible=false;
-        clear=Btn(Lang.T("Auswahl leeren"),228,655,160,39,delegate{Queue(new string[0]);},0,0,1);clear.Visible=false;
-        save=Btn(Lang.T("Einstellungen speichern"),652,655,244,39,delegate{try{Snapshot().Save();feedback.Text=Lang.T("Formate, Qualität und Größe für App und Capture One gespeichert.");}catch(Exception e){MessageBox.Show(e.Message);}},0,2,1);save.ForeColor=mint;
-        foreach(var c in new[]{jpg,web,lossless,resize,use})c.CheckedChanged+=delegate{UpdateTarget();};
+        stop=Btn(Lang.T("Anhalten"),228,731,160,39,delegate{cancel=true;stop.Enabled=false;feedback.Text=Lang.T("Laufende Bilder werden noch abgeschlossen.");},0,0,1);stop.Visible=false;
+        clear=Btn(Lang.T("Auswahl leeren"),228,731,160,39,delegate{Queue(new string[0]);},0,0,1);clear.Visible=false;
+        save=Btn(Lang.T("Einstellungen speichern"),652,731,244,39,delegate{try{Snapshot().Save();feedback.Text=Lang.T("Gespeichert. In Capture One gilt die Bittiefe des TIFF-Rezepts.");}catch(Exception e){MessageBox.Show(e.Message);}},0,2,1);save.ForeColor=mint;
+        foreach(var c in new[]{jpg,web,avif,lossless,resize,use})c.CheckedChanged+=delegate{UpdateTarget();};
         suffix.TextChanged+=delegate{UpdateTarget();};axis.SelectedIndexChanged+=delegate{UpdateTarget();};
         AllowDrop=true;
         DragEnter+=delegate(object sender,DragEventArgs e){e.Effect=!busy&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;};
@@ -193,7 +200,7 @@ class Desktop:Form {
                 c.Text=Lang.Refresh(c.Text);
             c.AccessibleName=Lang.Refresh(c.AccessibleName);
         }
-        foreach(var menu in new[]{axis,direction}){
+        foreach(var menu in new[]{axis,direction,depth}){
             int index=menu.SelectedIndex;
             for(int i=0;i<menu.Items.Count;i++)menu.Items[i]=Lang.Refresh(menu.Items[i].ToString());
             menu.SelectedIndex=index;menu.Invalidate();
@@ -203,7 +210,7 @@ class Desktop:Form {
         catch(Exception e){feedback.Text=e.Message;}
     }
     Options Snapshot(){
-        return new Options{Jpg=jpg.Checked,Web=web.Checked,Q=(int)number.Value,WebQuality=(int)webNumber.Value,Lossless=lossless.Checked,
+        return new Options{Avif=avif.Checked,AvifQuality=(int)avifNumber.Value,Bits=depth.SelectedIndex==1?16:8,Jpg=jpg.Checked,Web=web.Checked,Q=(int)number.Value,WebQuality=(int)webNumber.Value,Lossless=lossless.Checked,
             Resize=resize.Checked,Height=axis.SelectedIndex==1,Size=(int)dimension.Value,Direction=direction.SelectedIndex,Gamma=gamma.Checked};
     }
     string Tail {get{return use.Checked?suffix.Text.Trim():"";}}
@@ -211,16 +218,17 @@ class Desktop:Form {
         for(int j=0;j<3;j++){modes[j].BackColor=j==mode?(mode==2?danger:mint):field;modes[j].ForeColor=j==mode?ink:Color.White;modes[j].Enabled=!busy;}
         browse.Visible=mode==1;folderLabel.ForeColor=mode==2?danger:light;
         folderLabel.Text=mode==1?folder:mode==2?Lang.T("Originale werden erst nach Rückfrage und Prüfung aller Ausgaben ersetzt."):Lang.T("Kopien im Quellordner. Bei gleichen Namen wird nummeriert.");
-        language.Enabled=jpg.Enabled=web.Enabled=resize.Enabled=use.Enabled=browse.Enabled=!busy;
+        avif.Enabled=depth.Enabled=language.Enabled=jpg.Enabled=web.Enabled=resize.Enabled=use.Enabled=browse.Enabled=!busy;
         suffix.Enabled=!busy&&use.Checked;
         bar.Enabled=number.Enabled=!busy&&jpg.Checked;
+        avifBar.Enabled=avifNumber.Enabled=!busy&&avif.Checked;
         lossless.Enabled=!busy&&web.Checked;
         webBar.Enabled=webNumber.Enabled=lossless.Enabled&&!lossless.Checked;
         axis.Enabled=direction.Enabled=dimension.Enabled=gamma.Enabled=!busy&&resize.Checked;
         measure.Text=!resize.Checked?Lang.T("Originalgröße beibehalten"):axis.SelectedIndex==0?Lang.T("Höhe wird proportional berechnet"):Lang.T("Breite wird proportional berechnet");
-        bool any=web.Checked||jpg.Checked;
+        bool any=web.Checked||jpg.Checked||avif.Checked;
         save.Enabled=drop.Enabled=any&&!busy;
-        preview.Text=any?String.Join("   +   ",new[]{jpg.Checked?Lang.T("Foto")+Tail+".jpg":null,web.Checked?Lang.T("Foto")+Tail+".webp":null}.Where(x=>x!=null)):Lang.T("Mindestens ein Format auswählen");
+        preview.Text=any?String.Join(" + ",new[]{jpg.Checked?Lang.T("Foto")+Tail+".jpg":null,web.Checked?Lang.T("Foto")+Tail+".webp":null,avif.Checked?Lang.T("Foto")+Tail+".avif":null}.Where(x=>x!=null)):Lang.T("Mindestens ein Format auswählen");
         Text="JPEGli "+Version+" · Windows"+(pending.Length>0?" · "+pending.Length+Lang.T(" ausgewählt"):"");
         clear.Visible=!busy&&pending.Length>0;
         drop.Text=pending.Length==0?Lang.T("↓   Bilder hier ablegen oder auswählen"):(Lang.English?"Export "+pending.Length+(pending.Length==1?" image":" images"):pending.Length+" Bild"+(pending.Length==1?"":"er")+" exportieren")+(any?"   →   "+Snapshot().Formats:"");
