@@ -2,6 +2,10 @@ name: Build macOS arm64
 on:
   workflow_dispatch:
     inputs:
+      use_macos_26:
+        description: Use macOS 26 for the native arm64 build instead of macOS 15
+        type: boolean
+        default: false
       cross_compile:
         description: Build for Apple Silicon on Intel when arm64 hosts are unavailable (limited tests)
         type: boolean
@@ -13,7 +17,7 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: ${{ inputs.cross_compile && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ inputs.cross_compile && 'macos-15-intel' || inputs.use_macos_26 && 'macos-26' || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

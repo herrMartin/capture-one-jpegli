@@ -59,9 +59,9 @@ Diese Version führte die Wahl der Verarbeitungsbittiefe und 10-Bit-AVIF ein. In
 
 <img src="Windows.png" alt="JPEGli for Windows with JPG, WebP and AVIF selected, a 2880 px long edge, gamma correction and Prefer GPU" width="820">
 
-### macOS · Apple Silicon · 1.4.0 Beta 1
+### macOS · Apple Silicon · 1.5.0 Beta 1
 
-<img src="Mac.png" alt="JPEGli on macOS with 24 photos queued, separate format folders and a target height of 2880 px" width="820">
+<img src="Mac.png" alt="JPEGli for macOS with 24 photos queued, a target height of 2880 px and automatic CPU fallback on a test host without Metal" width="820">
 
 ## English
 
@@ -141,6 +141,10 @@ Starte Capture One unter Windows vor der Installation einmal. Das Plug-in erwart
 | --- | --- | --- |
 | [Windows](windows/) | Run `windows/build.ps1` with .NET Framework 4.8, 7-Zip with Zstandard, Zig 0.14.1 and the local Capture One plug-in SDK. The SDK is never distributed. | Starte `windows/build.ps1` mit .NET Framework 4.8, 7-Zip mit Zstandard, Zig 0.14.1 und dem lokalen Capture-One-Plug-in-SDK. Das SDK wird nicht mitgeliefert. |
 | [Mac](mac/) | Run `RUN_TESTS=1 bash mac/build.sh` on Apple Silicon with Xcode tools, CMake, Git and system Perl. The build checks the pinned 1.1.0 package for cjpegli and ExifTool and builds libwebp from source. | Starte `RUN_TESTS=1 bash mac/build.sh` auf Apple Silicon mit Xcode-Werkzeugen, CMake, Git und System-Perl. Der Build prüft das festgelegte 1.1.0-Paket für cjpegli und ExifTool und kompiliert libwebp aus dem Quellcode. |
+
+[1.5.0 Beta 1 · Apple Silicon cross-build](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51649599752) · An Intel Mac compiled and verified the arm64 package and ran a separate host copy for the UI, settings, TIFF precision and CPU fallback checks. Full export tests need an Apple Silicon host.
+
+[1.5.0 Beta 1 · Mac-Build für Apple Silicon](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51649599752) · Ein Intel-Mac hat das arm64-Paket kompiliert und überprüft. Die Tests für Oberfläche, Vorgaben, TIFF-Präzision und CPU-Rückfall liefen in einer separaten Intel-Kopie. Für die vollständigen Exporttests ist ein Apple-Silicon-Mac erforderlich.
 
 [1.4.0 Beta 1 · Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51637002269) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
 
