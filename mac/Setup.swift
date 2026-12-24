@@ -12,17 +12,52 @@ language.addButton(withTitle:tr("Abbrechen","Cancel"))
 let picked=language.runModal()
 if picked == .alertThirdButtonReturn {exit(0)}
 if picked == .alertSecondButtonReturn {Language.english.toggle()}
+let fm=FileManager.default
+let home=fm.homeDirectoryForCurrentUser
+let dir=home.appendingPathComponent("Applications",isDirectory:true)
+let menu=CaptureOneMenu(home:home,bundledScript:Bundle.main.resourceURL!.appendingPathComponent("CaptureOneMenu.scpt"),
+                       preferences:UserDefaults(suiteName:"local.c1jpegli.shared")!)
+
+func manageCaptureOneMenu() {
+    let installed=menu.installed
+    let options=NSAlert()
+    options.messageText=tr("JPEGli im Skripte-Menü von Capture One","JPEGli in Capture One’s Scripts menu")
+    options.informativeText=tr("„JPEGli Export Settings“ öffnet JPEGli zum Bearbeiten der gemeinsamen Exportvorgabe.","“JPEGli Export Settings” opens JPEGli to edit the shared export preset.")
+    options.addButton(withTitle:installed ? tr("Eintrag entfernen","Remove item"):tr("Eintrag hinzufügen","Add item"))
+    options.addButton(withTitle:tr("Abbrechen","Cancel"))
+    guard options.runModal() == .alertFirstButtonReturn else {return}
+    do {
+        if installed {try menu.remove()}
+        else {
+            guard Bundle(url:dir.appendingPathComponent("JPEGli.app"))?.bundleIdentifier=="local.c1jpegli.app" else {
+                let info=NSAlert()
+                info.messageText=tr("Bitte zuerst JPEGli installieren.","Install JPEGli first.")
+                info.runModal()
+                return
+            }
+            try menu.add()
+        }
+        let done=NSAlert()
+        done.messageText=installed ? tr("Menüeintrag entfernt.","Menu item removed."):tr("Menüeintrag hinzugefügt.","Menu item added.")
+        done.informativeText=tr("Wähle in Capture One „Skripte → Skripte aktualisieren“ oder starte Capture One neu.","In Capture One, choose Scripts → Update Scripts or restart Capture One.")
+        done.runModal()
+    } catch {NSAlert(error:error).runModal()}
+}
+
 let choice=NSAlert()
 choice.messageText=tr("JPEGli 1.4.0 Beta 1 installieren","Install JPEGli 1.4.0 Beta 1")
 choice.informativeText=tr("Beide Varianten enthalten die App und den Finder-Dienst „Mit JPEGli exportieren“. Installation in deinem Programme-Ordner. Die Integration ergänzt JPEGli Export für „Öffnen mit“ in Capture One.","Both options install the app and the Export with JPEGli Finder service in your user Applications folder. The integration adds JPEGli Export for Open With in Capture One.")
 choice.addButton(withTitle:tr("Nur App","App only"))
 choice.addButton(withTitle:"App + Capture One")
 choice.addButton(withTitle:tr("Abbrechen","Cancel"))
+choice.addButton(withTitle:tr("Capture-One-Menü verwalten","Manage Capture One menu"))
 let answer=choice.runModal()
 if answer == .alertThirdButtonReturn {exit(0)}
+if answer.rawValue == NSApplication.ModalResponse.alertFirstButtonReturn.rawValue+3 {
+    manageCaptureOneMenu()
+    exit(0)
+}
 let both=answer == .alertSecondButtonReturn
-let fm=FileManager.default
-let dir=fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
 do {
     try fm.createDirectory(at:dir,withIntermediateDirectories:true)
     let names = both ? ["JPEGli.app","JPEGli Export.app"] : ["JPEGli.app"]
@@ -56,6 +91,7 @@ do {
     report.messageText=tr("JPEGli ist installiert.","JPEGli is installed.")
     report.informativeText=both ? tr("Einmal in Capture One ein Rezept mit TIFF (8 oder 16 Bit, sRGB), Unterordner _C1-JPEGli-TIFF und „Öffnen mit → JPEGli Export“ anlegen. Nur temporäre TIFFs in diesem Ordner ablegen.","In Capture One, create an 8-bit or 16-bit sRGB TIFF recipe using the _C1-JPEGli-TIFF subfolder and Open With → JPEGli Export. Only store temporary TIFFs in that folder.") : tr("Wähle im Finder „Dienste → Mit JPEGli exportieren“ oder „Öffnen mit → JPEGli“.","In Finder, choose Services → Export with JPEGli or Open With → JPEGli.")
     report.runModal()
+    if both && !menu.installed {manageCaptureOneMenu()}
     NSWorkspace.shared.activateFileViewerSelecting([dir.appendingPathComponent("JPEGli.app")])
 } catch {NSAlert(error:error).runModal();exit(1)}
 

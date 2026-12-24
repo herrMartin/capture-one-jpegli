@@ -127,7 +127,8 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try expect(s.sliderUpper==9601 && ResizeScale.stops(s.sliderUpper).last==9601,"custom target expands slider")
         let slider=try JSONDecoder().decode(Settings.self,from:JSONEncoder().encode(s))
         try expect(slider.sliderLimit==3840 && slider.size==9601,"slider limit and custom target round trip")
-        try expect(ResizeScale.stops(3840)==[1080,1440,1920,2048,2560,2880,3840],"visible slider stops")
+        try expect(ResizeScale.stops(3840)==[1,1080,1440,1920,2048,2560,2880,3840],"visible slider stops")
+        try expect(ResizeScale.stops(500)==[1,500] && ResizeScale.stops(1)==[1],"pixel-range endpoints below first preset")
         let legacy=try JSONDecoder().decode(Settings.self,from:Data("""
             {"jpg":true,"web":false,"lossless":false,"resize":true,"gamma":false,"jpegQuality":90,"webQuality":72,"size":1440,"axis":1,"direction":0}
             """.utf8))

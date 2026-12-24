@@ -191,6 +191,10 @@ private struct PresetSlider:View {
         return CGFloat(lower)+CGFloat(value-stops[lower])/CGFloat(stops[upper]-stops[lower])
     }
     private func adjust(_ step:Int) {
+        if limit<ResizeScale.presets[0] {
+            value=max(1,min(limit,value+step))
+            return
+        }
         if step>0,let next=stops.first(where:{$0>value}) {value=next}
         if step<0,let previous=stops.last(where:{$0<value}) {value=previous}
     }
@@ -219,8 +223,13 @@ private struct PresetSlider:View {
             .frame(width:proxy.size.width,height:proxy.size.height)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance:0).onChanged {
-                let index=max(0,min(stops.count-1,Int((($0.location.x-margin)/spacing).rounded())))
-                value=stops[index]
+                let progress=max(0,min(1,($0.location.x-margin)/width))
+                if limit<ResizeScale.presets[0] {
+                    value=1+Int((progress*CGFloat(limit-1)).rounded())
+                } else {
+                    let index=Int((progress*CGFloat(stops.count-1)).rounded())
+                    value=stops[index]
+                }
             })
         }
         .frame(height:46*scale)
@@ -242,7 +251,9 @@ private struct PresetSlider:View {
             @unknown default: break
             }
         }
-        .help(tr("Rastet bei den markierten Pixelgrößen ein. Freie Werte im Pixelfeld eingeben.","Snaps to marked pixel sizes. Enter a custom value in the pixel field."))
+        .help(limit<ResizeScale.presets[0]
+              ? tr("Wählt einen Wert zwischen 1 und der Schieber-Obergrenze. Freie Werte im Pixelfeld eingeben.","Selects a value from 1 to the slider’s upper limit. Enter any custom value in the pixel field.")
+              : tr("Rastet bei den markierten Pixelgrößen ein. Freie Werte im Pixelfeld eingeben.","Snaps to marked pixel sizes. Enter a custom value in the pixel field."))
     }
 }
 

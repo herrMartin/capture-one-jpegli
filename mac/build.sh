@@ -46,7 +46,9 @@ EOF
 setup="JPEGli Setup.app"
 bundle "$setup" local.c1jpegli.setup "JPEGli Setup"
 cp ../Setup.swift main.swift
-swiftc -swift-version 5 -O ../Language.swift main.swift -o "$setup/Contents/MacOS/JPEGli"
+swiftc -swift-version 5 -O ../Language.swift ../CaptureOneMenu.swift main.swift -o "$setup/Contents/MacOS/JPEGli"
+/usr/bin/osacompile -o "$setup/Contents/Resources/CaptureOneMenu.scpt" ../CaptureOneMenu.applescript
+test -s "$setup/Contents/Resources/CaptureOneMenu.scpt"
 swiftc "${common[@]}" ../App.swift ../Interface.swift -o JPEGli
 for name in "JPEGli" "JPEGli Export";do
   app="$setup/Contents/Resources/$name.app"

@@ -23,7 +23,7 @@ enum ResizeScale {
     static let defaultLimit = 8192
 
     static func stops(_ limit:Int) -> [Int] {
-        Array(Set(presets.filter{$0<=limit} + [min(1080,limit),limit])).sorted()
+        Array(Set(presets.filter{$0<=limit} + [1,limit])).sorted()
     }
 }
 
