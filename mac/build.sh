@@ -33,8 +33,8 @@ bundle(){
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>JPEGli</string>
-<key>CFBundleVersion</key><string>1301</string>
-<key>CFBundleShortVersionString</key><string>1.3.0</string>
+<key>CFBundleVersion</key><string>1401</string>
+<key>CFBundleShortVersionString</key><string>1.4.0</string>
 <key>CFBundleIconFile</key><string>JPEGli</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 $doctypes
@@ -47,7 +47,7 @@ setup="JPEGli Setup.app"
 bundle "$setup" local.c1jpegli.setup "JPEGli Setup"
 cp ../Setup.swift main.swift
 swiftc -swift-version 5 -O ../Language.swift main.swift -o "$setup/Contents/MacOS/JPEGli"
-swiftc "${common[@]}" ../App.swift -o JPEGli
+swiftc "${common[@]}" ../App.swift ../Interface.swift -o JPEGli
 for name in "JPEGli" "JPEGli Export";do
   app="$setup/Contents/Resources/$name.app"
   id=local.c1jpegli.app
@@ -56,6 +56,7 @@ for name in "JPEGli" "JPEGli Export";do
   cp JPEGli "$app/Contents/MacOS/"
   res="$app/Contents/Resources"
   ditto "$old/Resources" "$res"
+  cp JPEGli.icns "$res/"
   ditto "$old/Frameworks" "$app/Contents/Frameworks"
   if [[ "$name" == "JPEGli" ]]; then
     mkdir -p "$res/de.lproj" "$res/en.lproj"
@@ -91,10 +92,10 @@ SWIFT
   ditto "$setup/Contents/Resources/JPEGli.app" Checks.app
   tools=Checks.app/Contents/MacOS
   swiftc -swift-version 5 -O main.swift -o "$tools/Baseline"
-  swiftc "${common[@]}" -D TESTS ../App.swift ../Checks.swift -o "$tools/JPEGli"
+  swiftc "${common[@]}" -D TESTS ../App.swift ../Interface.swift ../Checks.swift -o "$tools/JPEGli"
   codesign --force --deep --sign - Checks.app
   "$tools/JPEGli"
 fi
-ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.3.0.zip
-shasum -a 256 JPEGli-Apple-Silicon-1.3.0.zip
+ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.4.0.zip
+shasum -a 256 JPEGli-Apple-Silicon-1.4.0.zip
 

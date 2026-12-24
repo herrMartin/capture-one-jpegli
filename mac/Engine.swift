@@ -17,16 +17,32 @@ let allowed = ["jpg","jpeg","tiff","tif","png","webp"]
 let stage = "_C1-JPEGli-TIFF"
 let resources = Bundle.main.resourceURL!
 
+enum ResizeScale {
+    static let presets = [1080,1440,1920,2048,2560,2880,3840,5120,6144,7680,8192]
+    static let maximum = 65535
+    static let defaultLimit = 8192
+
+    static func stops(_ limit:Int) -> [Int] {
+        Array(Set(presets.filter{$0<=limit} + [min(1080,limit),limit])).sorted()
+    }
+}
+
 struct Settings: Codable {
     // Optional backing fields keep previously saved options2 records decodable.
     private var depth:Int?, avifEnabled:Bool?, qualityAVIF:Int?
+    private var outputDepthAVIF:Int?, useFormatFolders:Bool?, resizeSliderLimit:Int?
     var bits:Int {get{depth ?? 16} set{depth=newValue}}
     var avif:Bool {get{avifEnabled ?? false} set{avifEnabled=newValue}}
     var avifQuality:Int {get{qualityAVIF ?? 80} set{qualityAVIF=newValue}}
+    var avifDepth:Int {get{outputDepthAVIF ?? 10} set{outputDepthAVIF=newValue}}
+    var formatFolders:Bool {get{useFormatFolders ?? false} set{useFormatFolders=newValue}}
+    var sliderLimit:Int {get{resizeSliderLimit ?? ResizeScale.defaultLimit} set{resizeSliderLimit=newValue}}
+    var sliderUpper:Int {max(sliderLimit,size)}
     var jpg=true, web=false, lossless=false, resize=false, gamma=false
     var jpegQuality=90, webQuality=72, size=1080, axis=0, direction=0
     var formats:[String] { (jpg ? ["jpg"] : []) + (web ? ["webp"] : []) + (avif ? ["avif"] : []) }
-    var title:String { formats.map{$0=="webp" ? "WebP":$0.uppercased()}.joined(separator:" + ") }
+    static func formatLabel(_ ext:String)->String {ext=="webp" ? "WebP":ext.uppercased()}
+    var title:String { formats.map(Self.formatLabel).joined(separator:" + ") }
     static func load() -> Settings {
         defaults.synchronize()
         if let d=defaults.data(forKey:"options2"), let s=try? JSONDecoder().decode(Self.self,from:d) {return s}
@@ -37,8 +53,10 @@ struct Settings: Codable {
     }
     func validate() throws {
         guard jpg || web || avif else { throw Problem(tr("Wähle mindestens ein Ausgabeformat.","Select at least one output format.")) }
-        guard (bits==8 || bits==16), (0...100).contains(avifQuality), (1...100).contains(jpegQuality), (0...100).contains(webQuality),
-              (1...65535).contains(size), (0...1).contains(axis), (0...2).contains(direction)
+        guard (bits==8 || bits==16), (avifDepth==8 || avifDepth==10), (0...100).contains(avifQuality),
+              (1...100).contains(jpegQuality), (0...100).contains(webQuality),
+              (1...ResizeScale.maximum).contains(size), (1...ResizeScale.maximum).contains(sliderLimit),
+              (0...3).contains(axis), (0...2).contains(direction)
         else {throw Problem(tr("Bitte Qualität und Zielgröße prüfen.","Check quality and target dimensions."))}
     }
     func save() throws {
@@ -50,7 +68,8 @@ struct Settings: Codable {
     func dimensions(_ w:Int,_ h:Int,_ orientation:Int) throws -> (Int,Int) {
         try validate()
         guard w>0,h>0,w<=160000000/h else {throw Problem(tr("Eingabe über 160 MP oder ungültig.","Input exceeds 160 MP or is invalid."))}
-        let basis = ((axis==0) != (5...8).contains(orientation)) ? w:h
+        let (width,height) = (5...8).contains(orientation) ? (h,w):(w,h)
+        let basis=[width,height,max(width,height),min(width,height)][axis]
         var scale=resize ? Double(size)/Double(basis) : 1
         if direction==0 {scale=min(1,scale)}
         if direction==1 {scale=max(1,scale)}
@@ -78,13 +97,15 @@ final class MemoryGate {
 final class Pixels {
     let w:Int,h:Int,raw:UnsafeMutablePointer<UInt8>
     let wide:Bool
+    let sourceBits:Int
     let colorSpace:CGColorSpace
     var strideBytes:Int {w*(wide ? 8:4)}
     var bitmapFlags:UInt32 {
         CGImageAlphaInfo.premultipliedLast.rawValue | (wide ? CGBitmapInfo.byteOrder16Little.rawValue:CGBitmapInfo.byteOrder32Big.rawValue)
     }
-    init(_ width:Int,_ height:Int,_ use16:Bool,_ space:CGColorSpace) throws {
+    init(_ width:Int,_ height:Int,_ use16:Bool,_ space:CGColorSpace,sourceBits:Int=8) throws {
         wide=use16;colorSpace=space
+        self.sourceBits=sourceBits
         w=width; h=height
         guard let ptr=calloc(w*h,use16 ? 8:4) else {throw Problem(tr("Nicht genug Arbeitsspeicher.","Insufficient memory."))}
         raw=ptr.assumingMemoryBound(to:UInt8.self)
@@ -97,7 +118,7 @@ final class Pixels {
         else {throw Problem(tr("Ein einzelnes RGB-Bild wählen.","Select a single RGB image."))}
         let wide=allow16 && image.bitsPerComponent>8
         let rgb=space.model == .rgb ? space : CGColorSpace(name:CGColorSpace.sRGB)!
-        let rgba=try Pixels(w,h,wide,rgb)
+        let rgba=try Pixels(w,h,wide,rgb,sourceBits:image.bitsPerComponent)
         guard let ctx=CGContext(data:rgba.raw,width:w,height:h,bitsPerComponent:wide ? 16:8,bytesPerRow:rgba.strideBytes,space:rgb,
                                 bitmapInfo:rgba.bitmapFlags)
         else {throw Problem(tr("Farbraum konnte nicht verarbeitet werden.","Unable to process the color space."))}
@@ -105,7 +126,7 @@ final class Pixels {
         ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
         guard CGImageSourceGetStatusAtIndex(source,0) == .statusComplete else {throw Problem(tr("Bild ist unvollständig.","Incomplete image."))}
         if w==tw && h==th {return rgba}
-        let result=try Pixels(tw,th,wide,rgb)
+        let result=try Pixels(tw,th,wide,rgb,sourceBits:image.bitsPerComponent)
         let status = wide
             ? resizeRGBA16(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0)
             : resizeRGBA(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0)
@@ -126,7 +147,7 @@ final class Pixels {
         defer {releaseWebP(p)}
         try Data(bytesNoCopy:p,count:n,deallocator:.none).write(to:url,options:.withoutOverwriting)
     }
-    func writeAvif(_ url:URL,_ quality:Int) throws {
+    func writeAvif(_ url:URL,_ quality:Int,_ depth:Int) throws {
         let png=url.appendingPathExtension("png")
         defer{try? fm.removeItem(at:png)}
         guard let ctx=CGContext(data:raw,width:w,height:h,bitsPerComponent:wide ? 16:8,bytesPerRow:strideBytes,space:colorSpace,bitmapInfo:bitmapFlags),
@@ -140,7 +161,7 @@ final class Pixels {
         try handle.seek(toOffset:24)
         let header=try handle.read(upToCount:1)
         guard header?.first == (wide ? 16:8) else {throw Problem(tr("Ungültige PNG-Bittiefe.","Invalid PNG bit depth."))}
-        _=try runAvif("avifenc",["-d","10","-y","444","--qalpha","100","-q",String(quality),"-s","6","--no-overwrite",png.path,url.path])
+        _=try runAvif("avifenc",["-d",String(depth),"-y","444","--qalpha","100","-q",String(quality),"-s","6","--no-overwrite",png.path,url.path])
     }
     func writeRGB(_ stream:FileHandle) throws {
         let maximum=wide ? 65535:255
@@ -256,12 +277,13 @@ func dimensions(_ source:CGImageSource) throws -> (Int,Int,Int) {
     return (w,h,info[kCGImagePropertyOrientation as String] as? Int ?? 1)
 }
 
-func verify(_ file:URL,_ w:Int,_ h:Int,_ full:Bool) throws {
+func verify(_ file:URL,_ w:Int,_ h:Int,_ full:Bool,avifDepth:Int?=nil) throws {
     if file.pathExtension=="avif" {
         let fields=try runAvif("avifdec",["--info",file.path]).split(separator:"\n").map {
             String($0).replacingOccurrences(of:" ",with:"").replacingOccurrences(of:"*",with:"")
         }
-        guard fields.contains("Resolution:\(w)x\(h)"),fields.contains("BitDepth:10"),fields.contains("Format:YUV444")
+        let expectedDepths=avifDepth.map{["BitDepth:\($0)"]} ?? ["BitDepth:8","BitDepth:10"]
+        guard fields.contains("Resolution:\(w)x\(h)"),expectedDepths.contains(where:fields.contains),fields.contains("Format:YUV444")
         else {throw Problem(tr("AVIF-Prüfung fehlgeschlagen.","AVIF verification failed."))}
         return
     }
@@ -296,27 +318,48 @@ struct Job {
     var export=false
     let metadata=MetadataPool()
     static let publish=NSLock()
-    func targets(_ file:URL,_ number:Int=0) -> [URL] {
+    func destination(_ file:URL) -> URL {
         let parent=file.deletingLastPathComponent()
-        let dir=export ? parent.deletingLastPathComponent() : (folder ?? parent)
+        return export ? parent.deletingLastPathComponent() : (folder ?? parent)
+    }
+    func targets(_ file:URL,_ number:Int=0) -> [URL] {
+        let dir=destination(file)
         let stem=file.deletingPathExtension().lastPathComponent+suffix+(number==0 ? "" : " (\(number))")
         return settings.formats.map { format in
             let ext=file.pathExtension.lowercased()
             if replace && suffix.isEmpty && (format==ext || (format=="jpg" && ext=="jpeg")) {return file}
-            return dir.appendingPathComponent(stem+"."+format)
+            let targetDir=settings.formatFolders ? dir.appendingPathComponent(Settings.formatLabel(format),isDirectory:true):dir
+            return targetDir.appendingPathComponent(stem+"."+format)
         }
     }
     func preflight(_ files:[URL]) throws {
         try settings.validate()
         guard !suffix.contains("/"),!suffix.contains(":"),suffix.rangeOfCharacter(from:.newlines)==nil else {throw Problem(tr("Ungültiger Namenszusatz.","Invalid filename suffix."))}
         if !replace {return}
-        guard folder==nil,!export else {throw Problem(tr("Ersetzen ist nur im Quellordner möglich.","Replacement requires the source folder."))}
+        guard folder==nil,!export,!settings.formatFolders else {throw Problem(tr("Ersetzen ist nur direkt im Quellordner möglich.","Replacement requires saving directly in the source folder."))}
         var names=Set<String>()
         for file in files {
             for target in targets(file) {
                 guard names.insert(target.path.lowercased()).inserted,
-                      target.path==file.path || !fm.fileExists(atPath:target.path)
+                      target.path==file.path || !Self.exists(target)
                 else {throw Problem(tr("Zielname belegt. Bitte Zusatz ändern oder Kopien erstellen.","Output name taken. Change the suffix or create copies."))}
+            }
+        }
+    }
+    private static func exists(_ url:URL) -> Bool {
+        var attributes=stat()
+        return lstat(url.path,&attributes)==0
+    }
+    private func checkFormatFolders(_ targets:[URL],create:Bool) throws {
+        guard settings.formatFolders else {return}
+        for dir in targets.map({$0.deletingLastPathComponent()}) {
+            if create && !Self.exists(dir) {
+                do {try fm.createDirectory(at:dir,withIntermediateDirectories:false)}
+                catch {if !Self.exists(dir) {throw error}}
+            }
+            let info=try URL(fileURLWithPath:dir.path).resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+            guard info.isDirectory==true,info.isSymbolicLink != true else {
+                throw Problem(tr("Ungültiger Formatordner: \(dir.lastPathComponent)","Invalid format folder: \(dir.lastPathComponent)"))
             }
         }
     }
@@ -341,31 +384,41 @@ struct Job {
         let scaled=w != tw || h != th
         let gamma=settings.gamma && scaled
         let allow16=export || settings.bits==16
+        let wideAVIF=settings.avif && settings.avifDepth==10
+        let allow16Main=allow16 || (wideAVIF && !settings.jpg && !settings.web)
         let properties=CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [String:Any]
-        let wide=allow16 && ((properties?[kCGImagePropertyDepth as String] as? Int) ?? 16)>8
+        let wide=(allow16Main || wideAVIF) && ((properties?[kCGImagePropertyDepth as String] as? Int) ?? 16)>8
         let sourceCost=wide ? (scaled ? 34:18):(gamma ? 26:10)
-        let targetCost=(wide ? (scaled ? 46:31):(gamma ? 38:23))+(settings.avif ? 80:0)
+        let targetCost=(wide ? (scaled ? 46:31):(gamma ? 38:23))+(settings.avif ? 80:0)+(wide && !allow16Main ? 4:0)
         let reserve=w*h*sourceCost+tw*th*targetCost+32*1024*1024
         let base=targets(file)
+        try checkFormatFolders(base,create:true)
         let temp=zip(base,settings.formats).map{u,ext in u.deletingLastPathComponent().appendingPathComponent(".jpegli-"+UUID().uuidString+"."+ext)}
         defer {for f in temp {try? fm.removeItem(at:f)}}
         try MemoryGate.shared.withSpace(reserve) {
             try autoreleasepool {
                 let direct = !scaled && !settings.web && !settings.avif && uti==UTType.jpeg.identifier
-                let pixels = direct ? nil : try Pixels.read(source,w,h,tw,th,gamma,allow16)
+                let pixels = direct ? nil : try Pixels.read(source,w,h,tw,th,gamma,allow16Main)
                 if settings.jpg {try jpeg(file,temp[0],pixels,settings.jpegQuality)}
                 if settings.web {try pixels!.writeWeb(temp[settings.jpg ? 1:0],settings)}
-                if settings.avif {try pixels!.writeAvif(temp.last!,settings.avifQuality)}
+                let avifDepth=settings.avif ? (pixels!.sourceBits<=8 ? 8:settings.avifDepth):nil
+                if let depth=avifDepth {
+                    // A 10-bit AVIF keeps the original precision, even if JPG and
+                    // WebP use the independent standalone working-depth setting.
+                    let avifPixels=depth==10 && !pixels!.wide ? try Pixels.read(source,w,h,tw,th,gamma):pixels!
+                    try avifPixels.writeAvif(temp.last!,settings.avifQuality,depth)
+                }
                 for f in temp {
                     try metadata.copy(file,f)
-                    try verify(f,tw,th,replace || export)
+                    try verify(f,tw,th,replace || export,avifDepth:avifDepth)
                     if let date=old.contentModificationDate {try fm.setAttributes([.modificationDate:date],ofItemAtPath:f.path)}
                 }
             }
         }
         Self.publish.lock();defer{Self.publish.unlock()}
+        try checkFormatFolders(base,create:false)
         var result=base,n=0
-        while !replace && result.contains(where:{fm.fileExists(atPath:$0.path)}) {
+        while !replace && result.contains(where:Self.exists) {
             n+=1
             guard n<=9999 else {throw Problem(tr("Kein freier Name im Zielordner.","No available output name."))}
             result=targets(file,n)
@@ -376,8 +429,15 @@ struct Job {
               now.isSymbolicLink != true,now.isRegularFile==true,
               old.fileResourceIdentifier?.isEqual(now.fileResourceIdentifier)==true
         else {throw Problem(tr("Quelldatei geändert. Original bleibt erhalten.","Source changed. Original preserved."))}
-        for (f,dest) in zip(temp,result) where dest.path != file.path {
-            try fm.moveItem(at:f,to:dest)
+        var published=[URL]()
+        do {
+            for (f,dest) in zip(temp,result) where dest.path != file.path {
+                try fm.moveItem(at:f,to:dest)
+                published.append(dest)
+            }
+        } catch {
+            for dest in published {try? fm.removeItem(at:dest)}
+            throw error
         }
         if replace || export {
             guard result.allSatisfy({fm.fileExists(atPath:$0.path)}) else {throw Problem(tr("Ausgabe fehlt. Original bleibt erhalten.","Output missing. Original preserved."))}
@@ -413,7 +473,7 @@ final class Batch {
                         let after=paths.reduce(Int64(0)){$0+Int64((try? $1.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0)}
                         self.lock.lock()
                         self.bytesIn+=Int64(before);self.bytesOut+=after
-                        self.last=paths.first?.deletingLastPathComponent()
+                        self.last=job.destination(file)
                     } catch {
                         self.lock.lock()
                         self.errors.append(file.lastPathComponent+" – "+error.localizedDescription)

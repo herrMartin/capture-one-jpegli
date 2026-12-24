@@ -34,4 +34,10 @@ cmake -S webp -B webp-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TA
   -DWEBP_BUILD_EXTRAS=OFF -DWEBP_ENABLE_SIMD=ON
 cmake --build webp-build --target webp --parallel 3
 clang -O3 -Wall -Werror -Iwebp/src -c ../Codec.c -o Codec.o
-cp "$old/Resources/JPEGli.icns" JPEGli.icns
+mkdir -p JPEGli.iconset
+for side in 16 32 128 256 512; do
+  double=$((side*2))
+  sips -z "$side" "$side" ../../Icon.png --out "JPEGli.iconset/icon_${side}x${side}.png" >/dev/null
+  sips -z "$double" "$double" ../../Icon.png --out "JPEGli.iconset/icon_${side}x${side}@2x.png" >/dev/null
+done
+iconutil -c icns JPEGli.iconset -o JPEGli.icns

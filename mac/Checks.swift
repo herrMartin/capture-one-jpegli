@@ -73,15 +73,26 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         high.web=true;high.avif=true;high.gamma=true;high.resize=true;high.size=129
         let triple=try Job(settings:high).convert(wideFile)
         try expect(triple.count==3,"three formats")
-        for file in triple {try verify(file,129,129,true)}
+        for file in triple {try verify(file,129,129,true,avifDepth:10)}
         print("QA 65536 TIFF levels, 8-bit switch, 16-bit gamma resize and 10-bit AVIF 4:4:4 with JPG and WebP OK")
         var only=Settings()
-        only.jpg=false;only.avif=true;only.bits=8;only.avifQuality=75
+        only.jpg=false;only.avif=true;only.bits=8;only.avifQuality=75;only.avifDepth=10
         let saved=try JSONDecoder().decode(Settings.self,from:JSONEncoder().encode(only))
-        try expect(saved.bits==8 && saved.avifQuality==75 && saved.formats==["avif"],"AVIF settings round trip")
+        try expect(saved.bits==8 && saved.avifQuality==75 && saved.avifDepth==10 && saved.formats==["avif"],"AVIF settings round trip")
         let single=try Job(settings:saved,suffix:"-single").convert(png)
         try expect(single.count==1 && single[0].pathExtension=="avif","AVIF only")
-        try verify(single[0],600,800,true)
+        try verify(single[0],600,800,true,avifDepth:8)
+        let keptDepth=try Job(settings:saved,suffix:"-deep").convert(wideFile)
+        try verify(keptDepth[0],256,256,true,avifDepth:10)
+        only.bits=16;only.avifDepth=8
+        let reducedDepth=try Job(settings:only,suffix:"-8").convert(wideFile)
+        try verify(reducedDepth[0],256,256,true,avifDepth:8)
+        var separate=high
+        separate.bits=8
+        let reducedWorking=try Job(settings:separate,suffix:"-separate").convert(wideFile)
+        try verify(reducedWorking.last!,129,129,true,avifDepth:10)
+        let avifReference=try Data(contentsOf:triple.last!)
+        try expect(try Data(contentsOf:reducedWorking.last!)==avifReference,"10-bit AVIF retains deep working path")
         var s=Settings()
         s.web=true;s.resize=true;s.size=360;s.jpegQuality=85
         let formats=Job(settings:s)
@@ -104,6 +115,23 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try expect(try s.dimensions(600,800,1)==(600,800),"enlarge only")
         s.direction=2
         try expect(try s.dimensions(600,800,6)==(200,267),"rotated input")
+        s.axis=2;s.size=437
+        try expect(try s.dimensions(600,800,1)==(328,437),"portrait long edge")
+        try expect(try s.dimensions(800,600,6)==(437,328),"rotated long edge")
+        s.axis=3
+        try expect(try s.dimensions(600,800,1)==(437,583),"portrait short edge")
+        try expect(try s.dimensions(800,600,6)==(583,437),"rotated short edge")
+        try expect(try s.dimensions(600,600,1)==(437,437),"square short edge")
+        s.sliderLimit=3840;s.size=9601
+        try s.validate()
+        try expect(s.sliderUpper==9601 && ResizeScale.stops(s.sliderUpper).last==9601,"custom target expands slider")
+        let slider=try JSONDecoder().decode(Settings.self,from:JSONEncoder().encode(s))
+        try expect(slider.sliderLimit==3840 && slider.size==9601,"slider limit and custom target round trip")
+        try expect(ResizeScale.stops(3840)==[1080,1440,1920,2048,2560,2880,3840],"visible slider stops")
+        let legacy=try JSONDecoder().decode(Settings.self,from:Data("""
+            {"jpg":true,"web":false,"lossless":false,"resize":true,"gamma":false,"jpegQuality":90,"webQuality":72,"size":1440,"axis":1,"direction":0}
+            """.utf8))
+        try expect(legacy.avifDepth==10 && !legacy.formatFolders && legacy.sliderLimit==8192 && legacy.axis==1,"legacy options")
         print("QA dimensions, alpha, dual output, gamma, WebP input, lossless and collisions OK")
         let bad=root.appendingPathComponent("Broken.png")
         try Data("broken".utf8).write(to:bad)
@@ -112,6 +140,26 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try expect(rejected && fm.fileExists(atPath:bad.path),"corrupt input preserved")
         let stageDir=root.appendingPathComponent(stage)
         try fm.createDirectory(at:stageDir,withIntermediateDirectories:false)
+        let groupedRoot=root.appendingPathComponent("Grouped")
+        try fm.createDirectory(at:groupedRoot,withIntermediateDirectories:false)
+        var grouped=high;grouped.formatFolders=true
+        let grouping=Job(settings:grouped,folder:groupedRoot)
+        let groupResult=try grouping.convert(wideFile)
+        try expect(groupResult.map{$0.deletingLastPathComponent().lastPathComponent}==["JPG","WebP","AVIF"],"format directories")
+        let groupNext=try grouping.convert(wideFile)
+        try expect(groupNext.allSatisfy{$0.deletingPathExtension().lastPathComponent.hasSuffix(" (1)") && fm.fileExists(atPath:$0.path)},"grouped collisions")
+        try expect(fm.fileExists(atPath:wideFile.path),"grouped standalone preserves original")
+        let linked=root.appendingPathComponent("Linked")
+        try fm.createDirectory(at:linked,withIntermediateDirectories:false)
+        try fm.createSymbolicLink(at:linked.appendingPathComponent("JPG"),withDestinationURL:root)
+        var blocked=false
+        do {_=try Job(settings:grouped,folder:linked).convert(wideFile)} catch {blocked=true}
+        try expect(blocked && fm.fileExists(atPath:wideFile.path),"linked format directory rejected")
+        let stagedGrouped=stageDir.appendingPathComponent("Grouped.tif")
+        try fm.copyItem(at:wideFile,to:stagedGrouped)
+        let deliveredGrouped=try Job(settings:grouped,export:true).convert(stagedGrouped)
+        try expect(deliveredGrouped.allSatisfy{$0.deletingLastPathComponent().deletingLastPathComponent().path==root.path}
+                   && !fm.fileExists(atPath:stagedGrouped.path),"Capture One creates format folders beside staging")
         let wideTemp=stageDir.appendingPathComponent("CaptureOne16.tif")
         try fm.copyItem(at:wideFile,to:wideTemp)
         high.bits=8
@@ -165,20 +213,28 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         board.releaseGlobally()
         let selectors=(Bundle.main.object(forInfoDictionaryKey:"NSServices") as? [[String:Any]])?.first
         try expect(selectors?["NSMessage"] as? String=="exportImages" && delegate.responds(to:NSSelectorFromString("exportImages:userData:error:")),"service selector")
-        delegate.model.options=high
+        delegate.model.options=grouped
         delegate.model.options.bits=16
-        delegate.model.options.size=1080
-        delegate.model.selection=[]
-        delegate.model.status="Ready for TIFF, JPG, PNG and WebP."
+        delegate.model.options.size=2880
+        delegate.model.options.axis=1
+        delegate.model.options.jpegQuality=90
+        delegate.model.options.webQuality=72
+        Language.english=false
+        delegate.model.english=false
+        delegate.model.selection=(0..<24).map{root.appendingPathComponent(String(format:"Portrait_%02d.tif",$0+1))}
+        delegate.model.folder=root.appendingPathComponent("Export")
+        delegate.model.mode=1
+        delegate.model.add=false
+        delegate.model.status="Auswahl prüfen und Export starten."
         let view=NSHostingController(rootView:MainView(model:delegate.model))
-        view.view.frame=NSRect(x:0,y:0,width:800,height:765)
+        view.view.frame=NSRect(x:0,y:0,width:1180,height:800)
         view.view.layoutSubtreeIfNeeded()
-        try expect(view.view.fittingSize.width<=800,"window minimum width")
+        try expect(view.view.fittingSize.width<=1180,"window minimum width")
         let bounds=view.view.bounds
-        if let bitmap=view.view.bitmapImageRepForCachingDisplay(in:bounds) {
-            view.view.cacheDisplay(in:bounds,to:bitmap)
-            try bitmap.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("Mac.png"))
-        }
+        guard let bitmap=view.view.bitmapImageRepForCachingDisplay(in:bounds) else {throw Problem("Unable to capture macOS view")}
+        view.view.cacheDisplay(in:bounds,to:bitmap)
+        guard let screenshot=bitmap.representation(using:.png,properties:[:]) else {throw Problem("Unable to encode macOS screenshot")}
+        try screenshot.write(to:URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("Mac.png"))
         print("QA service, multiple Finder URLs and native view layout OK")
         let items=try (0..<16).map {i -> URL in
             let src=i%2==0 ? tif:jpg
@@ -199,7 +255,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
             batch.run(items,job){_,_ in}
             let elapsed=ProcessInfo.processInfo.systemUptime-start
             try expect(batch.count==items.count && batch.errors.isEmpty,"parallel \(batch.errors)")
-            print("BENCH 1.3.0 \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
+            print("BENCH 1.4.0 \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
         }
         let big=root.appendingPathComponent("Large.tif")
         try makeImage(big,6000,4000,.tiff)

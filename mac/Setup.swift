@@ -13,7 +13,7 @@ let picked=language.runModal()
 if picked == .alertThirdButtonReturn {exit(0)}
 if picked == .alertSecondButtonReturn {Language.english.toggle()}
 let choice=NSAlert()
-choice.messageText=tr("JPEGli 1.3.0 Beta installieren","Install JPEGli 1.3.0 Beta")
+choice.messageText=tr("JPEGli 1.4.0 Beta 1 installieren","Install JPEGli 1.4.0 Beta 1")
 choice.informativeText=tr("Beide Varianten enthalten die App und den Finder-Dienst „Mit JPEGli exportieren“. Installation in deinem Programme-Ordner. Die Integration ergänzt JPEGli Export für „Öffnen mit“ in Capture One.","Both options install the app and the Export with JPEGli Finder service in your user Applications folder. The integration adds JPEGli Export for Open With in Capture One.")
 choice.addButton(withTitle:tr("Nur App","App only"))
 choice.addButton(withTitle:"App + Capture One")
