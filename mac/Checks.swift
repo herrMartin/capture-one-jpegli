@@ -111,6 +111,11 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try expect(!narrow.wide,"8-bit processing")
         var high=Settings()
         high.web=true;high.avif=true;high.gamma=true;high.resize=true;high.size=129
+        #if CROSS_HOST
+        var grouped=high
+        grouped.formatFolders=true
+        print("QA Intel host only, 65536 TIFF levels and 8-bit switch OK. arm64 encoder tests not run.")
+        #else
         high.gpuMode=2
         let cpuStart=metalResizeCount()
         let triple=try Job(settings:high).convert(wideFile)
@@ -242,6 +247,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try expect(replaced[0].path==replace.path,"replace")
         for f in replaced {try verify(f,360,225,true)}
         print("QA protected input, dual replacement, metadata and Capture One temporary TIFF OK")
+        #endif
         for useEnglish in [true,false] {
             Language.english=useEnglish
             var invalid=Settings()
@@ -287,6 +293,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         guard let screenshot=bitmap.representation(using:.png,properties:[:]) else {throw Problem("Unable to encode macOS screenshot")}
         try screenshot.write(to:URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("Mac.png"))
         print("QA service, multiple Finder URLs and native view layout OK")
+        #if !CROSS_HOST
         let items=try (0..<16).map {i -> URL in
             let src=i%2==0 ? tif:jpg
             let url=root.appendingPathComponent("Fixture-\(i)."+src.pathExtension)
@@ -313,5 +320,6 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         let bigOutput=try Job(settings:opt).convert(big)
         for f in bigOutput {try verify(f,1080,720,true)}
         print("QA 24 MP to 1080 x 720 OK")
+        #endif
     }
 }

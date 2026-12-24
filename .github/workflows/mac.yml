@@ -1,6 +1,11 @@
 name: Build macOS arm64
 on:
   workflow_dispatch:
+    inputs:
+      cross_compile:
+        description: Build for Apple Silicon on Intel when arm64 hosts are unavailable (limited tests)
+        type: boolean
+        default: false
   push:
     branches: [main, gpu-1.5-test]
     paths: ['mac/**', '.github/workflows/mac.yml', 'Icon.png', 'AVIF-NOTICES.txt']
@@ -8,16 +13,18 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: ${{ inputs.cross_compile && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: bash mac/build.sh
+        env:
+          CROSS_COMPILE: ${{ inputs.cross_compile && '1' || '0' }}
       - uses: actions/upload-artifact@v4
         with:
-          name: JPEGli-Apple-Silicon
+          name: ${{ inputs.cross_compile && 'JPEGli-Apple-Silicon-Cross' || 'JPEGli-Apple-Silicon' }}
           path: |
             mac/build/JPEGli-Apple-Silicon-1.5.0.zip
             mac/build/Mac.png

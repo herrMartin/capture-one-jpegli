@@ -5,7 +5,11 @@ cd "$(dirname "$0")"
 mkdir -p build
 cd build
 export MACOSX_DEPLOYMENT_TARGET=13.0
-test "$(uname -m)" = arm64
+if [[ "${CROSS_COMPILE:-0}" == 1 ]]; then
+  test "$(uname -m)" = x86_64
+else
+  test "$(uname -m)" = arm64
+fi
 
 if [[ ! -f macOS-artifacts.zip ]]; then
   curl -fsSL --retry 3 https://github.com/AOMediaCodec/libavif/releases/download/v1.4.2/macOS-artifacts.zip -o macOS-artifacts.zip
@@ -27,13 +31,17 @@ if [[ ! -d webp ]]; then
   git clone --quiet --depth 1 --branch v1.6.0 https://github.com/webmproject/libwebp.git webp
 fi
 test "$(git -C webp rev-parse HEAD)" = 4fa21912338357f89e4fd51cf2368325b59e9bd9
-cmake -S webp -B webp-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+build_webp(){
+  cmake -S webp -B "$1" -DCMAKE_OSX_ARCHITECTURES="$2" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
   -DBUILD_SHARED_LIBS=OFF -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF \
   -DWEBP_BUILD_DWEBP=OFF -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF \
   -DWEBP_BUILD_VWEBP=OFF -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF \
   -DWEBP_BUILD_EXTRAS=OFF -DWEBP_ENABLE_SIMD=ON
-cmake --build webp-build --target webp --parallel 3
-clang -O3 -Wall -Werror -Iwebp/src -c ../Codec.c -o Codec.o
+  cmake --build "$1" --target webp --parallel 3
+}
+build_webp webp-build arm64
+if [[ "${CROSS_COMPILE:-0}" == 1 ]]; then build_webp webp-host x86_64; fi
+clang -arch arm64 -O3 -Wall -Werror -Iwebp/src -c ../Codec.c -o Codec.o
 mkdir -p JPEGli.iconset
 for side in 16 32 128 256 512; do
   double=$((side*2))

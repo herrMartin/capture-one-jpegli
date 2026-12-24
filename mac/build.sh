@@ -6,7 +6,7 @@ bash prepare.sh
 cd build
 export MACOSX_DEPLOYMENT_TARGET=13.0
 old="old/JPEGli Setup.app/Contents/Resources/JPEGli.app/Contents"
-clang -fobjc-arc -O3 -Wall -Werror -c ../MetalEngine.m -o MetalEngine.o
+clang -arch arm64 -fobjc-arc -O3 -Wall -Werror -c ../MetalEngine.m -o MetalEngine.o
 common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h ../Language.swift ../Engine.swift ../Preset.swift Codec.o MetalEngine.o webp-build/libwebp.a webp-build/libsharpyuv.a -framework Accelerate -framework Metal -framework Foundation)
 bundle(){
   local path="$1/Contents" id="$2" name="$3" doctypes="" services=""
@@ -47,10 +47,10 @@ EOF
 setup="JPEGli Setup.app"
 bundle "$setup" local.c1jpegli.setup "JPEGli Setup"
 cp ../Setup.swift main.swift
-swiftc -swift-version 5 -O ../Language.swift ../CaptureOneMenu.swift main.swift -o "$setup/Contents/MacOS/JPEGli"
+swiftc -target arm64-apple-macosx13.0 -swift-version 5 -O ../Language.swift ../CaptureOneMenu.swift main.swift -o "$setup/Contents/MacOS/JPEGli"
 /usr/bin/osacompile -o "$setup/Contents/Resources/CaptureOneMenu.scpt" ../CaptureOneMenu.applescript
 test -s "$setup/Contents/Resources/CaptureOneMenu.scpt"
-swiftc "${common[@]}" ../App.swift ../Interface.swift -o JPEGli
+swiftc -target arm64-apple-macosx13.0 "${common[@]}" ../App.swift ../Interface.swift -o JPEGli
 for name in "JPEGli" "JPEGli Export";do
   app="$setup/Contents/Resources/$name.app"
   id=local.c1jpegli.app
@@ -79,7 +79,21 @@ for name in "JPEGli" "JPEGli Export";do
 done
 codesign --force --deep --sign - "$setup"
 codesign --verify --deep --strict "$setup"
-if [[ "${CI:-}" == true || "${RUN_TESTS:-}" == 1 ]]; then
+if [[ "${CROSS_COMPILE:-0}" == 1 ]]; then
+  # The shipping package is arm64. Run UI, settings, TIFF and CPU fallback
+  # checks in a separate host-only copy. The external encoders are arm64.
+  echo "Cross-build only. Full export tests require an arm64 host."
+  lipo "$setup/Contents/MacOS/JPEGli" -verify_arch arm64
+  ditto "$setup/Contents/Resources/JPEGli.app" HostChecks.app
+  clang -O3 -Wall -Werror -Iwebp/src -c ../Codec.c -o HostCodec.o
+  clang -fobjc-arc -O3 -Wall -Werror -c ../MetalEngine.m -o HostMetal.o
+  swiftc -swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h \
+    -D TESTS -D CROSS_HOST ../Language.swift ../Engine.swift ../Preset.swift ../App.swift ../Interface.swift \
+    ../MetalChecks.swift ../Checks.swift HostCodec.o HostMetal.o webp-host/libwebp.a webp-host/libsharpyuv.a \
+    -framework Accelerate -framework Metal -framework Foundation -o HostChecks.app/Contents/MacOS/JPEGli
+  codesign --force --deep --sign - HostChecks.app
+  HostChecks.app/Contents/MacOS/JPEGli
+elif [[ "${CI:-}" == true || "${RUN_TESTS:-}" == 1 ]]; then
   # Benchmark exactly the original conversion function, using the same
   # generated inputs, encoder, ExifTool and machine as the current version.
   curl -fsSL --retry 3 https://raw.githubusercontent.com/herrMartin/capture-one-jpegli/a760ef42b82a5ee18085c7166ad93bf72bc2df9f/mac/App.swift -o previous.swift
