@@ -8,7 +8,14 @@ Batch export photos as JPG (JPEGli), WebP and AVIF, standalone or with Capture O
 
 Exportiere Fotos im Stapel als JPG (JPEGli), WebP und AVIF, eigenständig oder mit Capture One. Die Bildverarbeitung bleibt auf deinem Rechner.
 
-## 1.5.0 Beta 1 · GPU test branch / GPU-Testbranch
+## Download · 1.5.0 Beta 1
+
+| System | Download | Release notes · Versionshinweise |
+| --- | --- | --- |
+| Windows x64 | [Windows · EXE · 29.1 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.5.0-beta.1/JPEGli-Setup-Windows-1.5.0.exe) | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.5.0-beta.1) |
+| macOS 13+ · Apple Silicon | [Mac · ZIP · 35.9 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/macos-v1.5.0-beta.1/JPEGli-Apple-Silicon-1.5.0.zip) | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/macos-v1.5.0-beta.1) |
+
+### Automatic GPU acceleration · Automatische GPU-Beschleunigung
 
 **English** · Enable **Resize images** and leave **Auto** selected. The first comparison takes time. Auto uses the GPU for eligible work only after a match against the CPU reference and a measured speed advantage. **Prefer GPU** skips the speed requirement and keeps the quality checks. **CPU only** disables GPU processing. **AVIF compression always runs on the CPU** with libaom, 8 or 10 bits and 4:4:4 chroma. JPG and WebP also keep their existing software encoders.
 
@@ -25,10 +32,11 @@ DirectCompute berechnet beide Lanczos-3-Durchgänge auf kompatiblen AMD-, NVIDIA
 **macOS** · On Apple Silicon, Metal can prepare opaque 16-bit images and opaque 8-bit images with gamma correction. The self-test covers every possible input value per channel. Accelerate/vImage still performs Lanczos-3 scaling.<br>
 Auf Apple Silicon kann Metal Bilder ohne Transparenz für die Skalierung vorbereiten, bei 16 Bit grundsätzlich und bei 8 Bit mit Gammakorrektur. Der Selbsttest prüft alle möglichen Eingabewerte pro Kanal. Accelerate/vImage übernimmt weiterhin die Lanczos-3-Skalierung.
 
-Existing presets default to Auto. Use **Save preset** to share a change with Capture One. Small images, limited resources or a failed check can leave the work on the CPU. The downloads below are for the previous release.<br>
-Bestehende Vorgaben starten mit der Automatik. Über **Vorgabe speichern** übernimmst du die Änderung für Capture One. Bei kleinen Bildern, knappen Ressourcen oder fehlgeschlagener Prüfung kann die CPU übernehmen. Die folgenden Downloads gehören zur vorherigen Version.
+Existing presets default to Auto. Use **Save preset** to share a change with Capture One. Small images, limited resources or a failed check can leave the work on the CPU.<br>
+Bestehende Vorgaben starten mit der Automatik. Über **Vorgabe speichern** übernimmst du die Änderung für Capture One. Bei kleinen Bildern, knappen Ressourcen oder fehlgeschlagener Prüfung kann die CPU übernehmen.
 
-## Download · 1.4.0 Beta 1
+<details>
+<summary>1.4.0 Beta 1 · Previous release notes / Frühere Versionshinweise</summary>
 
 | System | Download | Release notes · Versionshinweise |
 | --- | --- | --- |
@@ -38,6 +46,8 @@ Bestehende Vorgaben starten mit der Automatik. Über **Vorgabe speichern** über
 **New in this beta** · Edit the export preset from Capture One, resize by the long or short edge, and sort files into format folders. AVIF follows 8-bit sources automatically. For higher bit depths you can choose 8 or 10 bits. The redesigned interface includes zoom and hover help.
 
 **Neu in der Beta** · Bearbeite die Exportvorgabe direkt aus Capture One, skaliere nach der längsten oder kürzesten Kante und sortiere die Ergebnisse nach Format. Aus 8-Bit-Quellen entstehen automatisch 8-Bit-AVIFs. Bei höherer Bittiefe wählst du 8 oder 10 Bit. Die neue Oberfläche bietet Zoom und Hilfetexte beim Zeigen mit der Maus.
+
+</details>
 
 <details>
 <summary>1.3.0 Beta 1 · Previous release notes / Frühere Versionshinweise</summary>
@@ -142,15 +152,13 @@ Starte Capture One unter Windows vor der Installation einmal. Das Plug-in erwart
 | [Windows](windows/) | Run `windows/build.ps1` with .NET Framework 4.8, 7-Zip with Zstandard, Zig 0.14.1 and the local Capture One plug-in SDK. The SDK is never distributed. | Starte `windows/build.ps1` mit .NET Framework 4.8, 7-Zip mit Zstandard, Zig 0.14.1 und dem lokalen Capture-One-Plug-in-SDK. Das SDK wird nicht mitgeliefert. |
 | [Mac](mac/) | Run `RUN_TESTS=1 bash mac/build.sh` on Apple Silicon with Xcode tools, CMake, Git and system Perl. The build checks the pinned 1.1.0 package for cjpegli and ExifTool and builds libwebp from source. | Starte `RUN_TESTS=1 bash mac/build.sh` auf Apple Silicon mit Xcode-Werkzeugen, CMake, Git und System-Perl. Der Build prüft das festgelegte 1.1.0-Paket für cjpegli und ExifTool und kompiliert libwebp aus dem Quellcode. |
 
-[1.5.0 Beta 1 · Apple Silicon cross-build](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51649599752) · An Intel Mac compiled and verified the arm64 package and ran a separate host copy for the UI, settings, TIFF precision and CPU fallback checks. Full export tests need an Apple Silicon host.
+**Windows · Capture One 16.9.3.4018** · In a live session on an Intel Arc B580 system, two images × two TIFF recipes × three modes × three output formats produced 36 files. All decoded successfully. For each photo, recipe and format, the three files were byte-identical. Auto used the GPU on both recipes. [Test details](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.5.0-beta.1)
 
-[1.5.0 Beta 1 · Mac-Build für Apple Silicon](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51649599752) · Ein Intel-Mac hat das arm64-Paket kompiliert und überprüft. Die Tests für Oberfläche, Vorgaben, TIFF-Präzision und CPU-Rückfall liefen in einer separaten Intel-Kopie. Für die vollständigen Exporttests ist ein Apple-Silicon-Mac erforderlich.
+**Windows · Capture One 16.9.3.4018** · In einer geöffneten Sitzung auf einem Rechner mit Intel Arc B580 entstanden aus zwei Bildern, zwei TIFF-Rezepten, drei Betriebsarten und drei Ausgabeformaten 36 Dateien. Alle ließen sich fehlerfrei dekodieren. Pro Foto, Rezept und Format waren die drei Dateien bytegleich. Auto nutzte die GPU bei beiden Rezepten. [Testdetails](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.5.0-beta.1)
 
-[1.4.0 Beta 1 · Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51637002269) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
+[Apple Silicon · macOS 15](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51654240496) · The native arm64 build passed the export tests, including 8/10-bit AVIF, 16-bit TIFF and a simulated Capture One handoff. The runner had no Metal device. This verifies CPU fallback. Metal performance remains untested.
 
-1.4.0 Beta 1 · Windows · Capture One 16.9.3.4018 · Both TIFF recipes were tested in a live session. All 24 JPG, WebP and AVIF outputs decoded successfully. [Test details](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1)
-
-1.4.0 Beta 1 · Windows · Capture One 16.9.3.4018 · Beide TIFF-Rezepte wurden in einer geöffneten Sitzung getestet. Alle 24 JPG-, WebP- und AVIF-Dateien ließen sich fehlerfrei dekodieren. [Testdetails](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1)
+[Apple Silicon · macOS 15](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51654240496) · Der native arm64-Build bestand die Exporttests mit 8- und 10-Bit-AVIF, 16-Bit-TIFF und simulierter Capture-One-Übergabe. Der Testrechner stellte kein Metal bereit. Der Rückfall auf die CPU ist geprüft. Die Leistung mit Metal bleibt offen.
 
 Windows QA · Run `windows/test.ps1 -WithUI` after the build to check 16-bit precision, 8/10-bit AVIF, the app and the Capture One plug-in. / Nach dem Build prüft `windows/test.ps1 -WithUI` die 16-Bit-Verarbeitung, 8- und 10-Bit-AVIF, die App und das Plug-in mit Testbildern.
 
