@@ -7,19 +7,25 @@ using System.Windows.Media.Imaging;
 // One immutable snapshot is shared by the batch. The output folder, suffix
 // and replace permission are deliberately never saved with these settings.
 internal sealed class Options {
+    public const int MaxSize=65535, DefaultSliderMax=8192, MinZoom=75, MaxZoom=150;
     public int AvifQuality=80, Bits=16, Q=90, WebQuality=72, Size=1080, Direction=0;
-    public bool Avif, Jpg=true, Web, Resize, Height, Gamma, Lossless;
+    public int Axis=0, SliderMax=DefaultSliderMax, AvifDepth=10, Zoom=100;
+    public bool Avif, Jpg=true, Web, Resize, Gamma, Lossless, Folders;
+    public bool Height { get{return Axis==1;} set{Axis=value?1:0;} }
     public string Formats { get{return String.Join(" + ",Array.FindAll(new[]{Jpg?"JPG":null,Web?"WebP":null,Avif?"AVIF":null},x=>x!=null));} }
     static string Config { get{return Path.Combine(Jpegli.Home,"Export-v2.txt");} }
     public void Validate(){
         if(!Jpg&&!Web&&!Avif)throw new IOException(Lang.T("Bitte JPG, WebP oder AVIF wählen."));
-        if(AvifQuality<0||AvifQuality>100||(Bits!=8&&Bits!=16)||Q<1||Q>100||WebQuality<0||WebQuality>100||Size<1||Size>65535||Direction<0||Direction>2)
+        if(AvifQuality<0||AvifQuality>100||(AvifDepth!=8&&AvifDepth!=10)||(Bits!=8&&Bits!=16)||Q<1||Q>100||
+           WebQuality<0||WebQuality>100||Size<1||Size>MaxSize||Direction<0||Direction>2||Axis<0||Axis>3||
+           SliderMax<1||SliderMax>MaxSize||Zoom<MinZoom||Zoom>MaxZoom)
             throw new IOException(Lang.T("Ungültige Einstellungen. Bitte die Werte in der App neu speichern."));
     }
     public void Save(){
         Validate();Jpegli.Quality=Q;
         string tmp=Config+"."+Guid.NewGuid().ToString("N");
-        File.WriteAllText(tmp,String.Join("|",Jpg,Web,WebQuality,Lossless,Resize,Height,Size,Direction,Gamma,Bits,Avif,AvifQuality));
+        File.WriteAllText(tmp,String.Join("|",Jpg,Web,WebQuality,Lossless,Resize,Height,Size,Direction,Gamma,Bits,Avif,AvifQuality,
+            Axis,SliderMax,AvifDepth,Folders,Zoom));
         if(File.Exists(Config))File.Replace(tmp,Config,null);else File.Move(tmp,Config);
     }
     public static Options Load(){
@@ -29,17 +35,29 @@ internal sealed class Options {
             o.Jpg=bool.Parse(a[0]);o.Web=bool.Parse(a[1]);o.WebQuality=int.Parse(a[2]);o.Lossless=bool.Parse(a[3]);
             o.Resize=bool.Parse(a[4]);o.Height=bool.Parse(a[5]);o.Size=int.Parse(a[6]);o.Direction=int.Parse(a[7]);o.Gamma=bool.Parse(a[8]);
             if(a.Length>9)o.Bits=int.Parse(a[9]);
-            if(a.Length>10){o.Avif=bool.Parse(a[10]);o.AvifQuality=int.Parse(a[11]);}
+            if(a.Length>10)o.Avif=bool.Parse(a[10]);
+            if(a.Length>11)o.AvifQuality=int.Parse(a[11]);
+            if(a.Length>12)o.Axis=int.Parse(a[12]);
+            o.SliderMax=a.Length>13?int.Parse(a[13]):Math.Max(DefaultSliderMax,o.Size);
+            if(a.Length>14)o.AvifDepth=int.Parse(a[14]);
+            if(a.Length>15)o.Folders=bool.Parse(a[15]);
+            if(a.Length>16)o.Zoom=int.Parse(a[16]);
         }
         o.Validate();return o;
     }
     public void Dimensions(int w,int h,bool rotated,out int tw,out int th){
         Validate();
-        int basis=(Height^rotated)?h:w;
+        int visualWidth=rotated?h:w,visualHeight=rotated?w:h;
+        int basis=visualWidth;
+        switch(Axis){
+            case 1:basis=visualHeight;break;
+            case 2:basis=Math.Max(w,h);break;
+            case 3:basis=Math.Min(w,h);break;
+        }
         double scale=Resize?(double)Size/basis:1;
         if(Direction==0)scale=Math.Min(1,scale);
         if(Direction==1)scale=Math.Max(1,scale);
-        int max=Web||Avif?16383:65535;
+        int max=Web||Avif?16383:MaxSize;
         double x=Math.Max(1,Math.Floor(w*scale+.5)),y=Math.Max(1,Math.Floor(h*scale+.5));
         if(x>max||y>max||x*y>160000000L || (long)w*h>160000000L)
             throw new IOException(Lang.T("Bild zu groß. Maximal ")+max+Lang.T(" px pro Ausgabeseite und 160 MP pro Bild."));
@@ -139,6 +157,8 @@ internal static class Lanczos {
     static readonly float[] linear=new float[256];
     static readonly float[] linear16=new float[65536];
     static readonly byte[] srgb=new byte[65536];
+    static readonly float[] srgb16=new float[65536];
+    const double LinearCutoff=.0031308*65535.0;
     static Lanczos(){
         for(int i=0;i<256;i++){
             double c=i/255.0;
@@ -147,7 +167,9 @@ internal static class Lanczos {
         for(int i=0;i<65536;i++){
             double c=i/65535.0;
             linear16[i]=(float)(65535*(c<=.04045?c/12.92:Math.Pow((c+.055)/1.055,2.4)));
-            srgb[i]=(byte)Math.Round(255*(c<=.0031308?12.92*c:1.055*Math.Pow(c,1/2.4)-.055));
+            double encoded=c<=.0031308?12.92*c:1.055*Math.Pow(c,1/2.4)-.055;
+            srgb[i]=(byte)Math.Round(255*encoded);
+            srgb16[i]=(float)(65535*encoded);
         }
     }
     static byte Byte(float f){return (byte)(f>=255?255:f<=0?0:(int)(f+.5f));}
@@ -155,9 +177,20 @@ internal static class Lanczos {
     static ushort Word(double f){return (ushort)(f>=65535?65535:f<=0?0:(int)(f+.5));}
     static ushort Color16(double f,bool gamma){
         if(!gamma)return Word(f);
-        // Keep sub-integer linear-light values, especially in the shadows.
-        double c=f/65535.0;
-        return Word(65535*(c<=.0031308?12.92*c:1.055*Math.Pow(c,1/2.4)-.055));
+        if(f<=LinearCutoff)return Word(65535*(f/65535.0*12.92));
+        if(f>=65535)return 65535;
+        // The LUT interval straddling the two slopes needs the exact curve.
+        if(f<206)return Word(65535*(1.055*Math.Pow(f/65535.0,1/2.4)-.055));
+        int low=(int)f;
+        double value=srgb16[low]+(f-low)*(srgb16[low+1]-srgb16[low]);
+        double shifted=value+.5;
+        int rounded=(int)shifted;
+        // The table's interpolation and storage error is under .01 of one
+        // output level. Use the exact curve near a rounding boundary.
+        double fraction=shifted-rounded;
+        if(fraction<.01 || fraction>.99)
+            return Word(65535*(1.055*Math.Pow(f/65535.0,1/2.4)-.055));
+        return (ushort)rounded;
     }
     public static Pixels Resize(Pixels src,int w,int h,bool gamma){
         if(src.W==w && src.H==h)return src;
@@ -180,7 +213,9 @@ internal static class Lanczos {
                 if(wide!=null){
                     for(int i=0;i<row.Length;i+=4,pos+=4){
                         float a=wide[pos+3];
-                        for(int c=0;c<3;c++)row[i+c]=(gamma?linear16[wide[pos+c]]:wide[pos+c])*a;
+                        row[i]=(gamma?linear16[wide[pos]]:wide[pos])*a;
+                        row[i+1]=(gamma?linear16[wide[pos+1]]:wide[pos+1])*a;
+                        row[i+2]=(gamma?linear16[wide[pos+2]]:wide[pos+2])*a;
                         row[i+3]=a;
                     }
                 }else for(int i=0;i<row.Length;i+=4,pos+=4){
@@ -209,7 +244,9 @@ internal static class Lanczos {
                 float alpha=sums[k+3];if(alpha<.5f)continue;
                 if(wide!=null){
                     dst.Wide[output+3]=Word(alpha);
-                    for(int c=0;c<3;c++)dst.Wide[output+c]=Color16(sums[k+c]/(double)alpha,gamma);
+                    dst.Wide[output]=Color16(sums[k]/(double)alpha,gamma);
+                    dst.Wide[output+1]=Color16(sums[k+1]/(double)alpha,gamma);
+                    dst.Wide[output+2]=Color16(sums[k+2]/(double)alpha,gamma);
                     continue;
                 }
                 dst.Data[output+3]=Byte(alpha);

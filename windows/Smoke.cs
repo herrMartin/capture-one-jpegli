@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
-using System.IO;
-using System.Drawing;
-using System.Linq;
-using System.Windows.Forms;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Security.Cryptography;
+using System.Linq;
+using System.IO;
+using System.Reflection;
 class Smoke {
     static string Hash(string p){using(var h=SHA256.Create())return Convert.ToBase64String(h.ComputeHash(File.ReadAllBytes(p)));}
-    [STAThread] static void Main(string[] args){
-        Application.EnableVisualStyles();
-        using(var d=new Desktop())using(var bmp=new Bitmap(d.Width,d.Height)){d.ShowInTaskbar=false;d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-8000,-8000);d.Show();d.Refresh();d.DrawToBitmap(bmp,new Rectangle(Point.Empty,d.Size));bmp.Save("Preview.png",System.Drawing.Imaging.ImageFormat.Png);}
+    static void CheckCopies(string[] args){
         if(args.Length<2)return;
         var root=Path.GetFullPath("Run"+DateTime.Now.ToString("HHmmss"));Directory.CreateDirectory(root);
         var dest=Directory.CreateDirectory(Path.Combine(root,"Ziel Ä")).FullName;
@@ -31,5 +32,53 @@ class Smoke {
         if(File.Exists(tif)||!File.Exists(res))throw new Exception("TIFF replace");
         Console.WriteLine("OK "+root);
     }
-}
 
+ static T Get<T>(Desktop d,string s) where T:class{return (T)typeof(Desktop).GetField(s,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(d);}
+ static void Assert(bool b,string msg){if(!b)throw new Exception(msg);}
+ static void Shot(Desktop d,string image){
+    d.UpdateLayout();var root=Get<StackPanel>(d,"root");
+    double z=d.Snapshot().Zoom/100.0;
+    var target=new RenderTargetBitmap((int)Math.Ceiling(1132*z),(int)Math.Ceiling((root.ActualHeight+20)*z),96,96,PixelFormats.Pbgra32);
+    var v=new DrawingVisual();
+    using(var dc=v.RenderOpen()){
+      dc.DrawRectangle(d.Background,null,new Rect(0,0,target.PixelWidth,target.PixelHeight));
+      dc.DrawRectangle(new VisualBrush(root),null,new Rect(16*z,8*z,root.ActualWidth*z,root.ActualHeight*z));
+    }
+    target.Render(v);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(target));
+    using(var f=File.Create(image))encoder.Save(f);
+    Console.WriteLine(image+" "+target.PixelWidth+"x"+target.PixelHeight);
+ }
+ [STAThread] static int Main(string[] args){
+  try{
+    if(!Path.GetFullPath(Jpegli.Home).StartsWith(Environment.CurrentDirectory+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+        throw new Exception("Test requires an isolated copy of the app");
+    new Application();Lang.English=false;
+    new Options().Save();
+    var d=new Desktop{ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,Left=-8000,Top=-8000};
+    d.Show();d.UpdateLayout();
+    Shot(d,"Initial.png");
+    d.Queue(Enumerable.Range(1,24).Select(n=>"Portrait_"+n.ToString("00")+".tif").ToArray());
+    foreach(string field in new[]{"web","avif","resize","gamma","folders"})Get<CheckBox>(d,field).IsChecked=true;
+    Get<CheckBox>(d,"use").IsChecked=false;
+    Get<ComboBox>(d,"axis").SelectedIndex=2;
+    var size=Get<IntField>(d,"dimension");var max=Get<IntField>(d,"maximum");var rail=Get<Rail>(d,"range");
+    size.Text="12000";Assert(rail.Maximum==12000,"dynamic max");
+    max.Text="8192";Assert(size.Value==12000,"no clamp");
+    size.Text="5873";Assert(rail.Maximum==8192&&size.Value==5873,"arbitrary");
+    max.Text="873";size.Text="654";Assert(rail.Maximum==873,"short range");
+    max.Text="8192";size.Text="2880";d.UpdateLayout();
+    Assert(rail.ValueAt(34+6*(rail.ActualWidth-68)/11,false)==2880,"snap");
+    Shot(d,"Deutsch.png");
+    foreach(bool english in new[]{true,false}){
+     Get<ComboBox>(d,"language").SelectedIndex=english?1:0;
+     Assert(d.Snapshot().Axis==2&&d.Snapshot().Size==2880&&d.Snapshot().Avif,"state");
+     Assert(Get<Button>(d,"export").Content.ToString().Contains(english?"Export 24 images":"24 Bilder exportieren"),"count");
+     Assert(Get<ComboBox>(d,"axis").ToolTip!=null,"hover");
+     if(english){Get<ComboBox>(d,"zoom").SelectedIndex=5;Shot(d,"English.png");}
+    }
+    Get<ComboBox>(d,"location").SelectedIndex=2;
+    Assert(!d.Snapshot().Folders&&!Get<CheckBox>(d,"folders").IsEnabled,"replace");
+    d.Close();CheckCopies(args);Console.WriteLine("OK Windows UI, scaling, language, safe folders, size controls");return 0;
+  }catch(Exception e){Console.WriteLine(e);return 1;}
+ }
+}

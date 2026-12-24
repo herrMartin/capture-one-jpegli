@@ -64,7 +64,7 @@ $wideRecipe.Save("$recipes\JPEGli – sRGB 16 Bit.xml")
 & "$fw\csc.exe" @common /t:library "/r:$assembly" "/out:$plugin\C1JPEGli.dll" Lang.cs Core.cs Lanczos.cs WebP.cs Plugin.cs
 if($LASTEXITCODE){throw 'Plugin'}
 $ui=@('/t:winexe','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/win32icon:JPEGli.ico','/resource:..\Icon.png,Logo.png')
-& "$fw\csc.exe" @common @ui "/out:$app\JPEGli.exe" Lang.cs Core.cs Lanczos.cs WebP.cs Desktop.cs Explorer.cs
+& "$fw\csc.exe" @common @ui "/r:$fw\WPF\PresentationFramework.dll" /resource:Theme.xaml,Theme.xaml "/out:$app\JPEGli.exe" Lang.cs Core.cs Lanczos.cs WebP.cs Desktop.cs Controls.cs Explorer.cs
 if($LASTEXITCODE){throw 'App'}
 [IO.Compression.ZipFile]::CreateFromDirectory("$build\files","$build\payload.zip")
 & "$fw\csc.exe" @common @ui /r:Microsoft.CSharp.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$build\payload.zip,payload.zip" /out:JPEGli-Setup-Windows.exe /define:SETUP Lang.cs Setup.cs Explorer.cs

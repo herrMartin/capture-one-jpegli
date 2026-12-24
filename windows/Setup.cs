@@ -18,12 +18,13 @@ class Setup:Form {
     static readonly string plugin=@"CaptureOne\Plugins\local.c1jpegli";
     static readonly string[] recipes={@"CaptureOne\Recipes165\JPEGli – sRGB.xml",@"CaptureOne\Recipes165\JPEGli – sRGB 16 Bit.xml"};
     static readonly string[] files={"C1JPEGli.dll","Icon.png","PhaseOne.Plugin.dll","manifest.xml"};
+    readonly ToolTip help=new ToolTip{InitialDelay=350,AutoPopDelay=20000,ShowAlways=true};
     RadioButton standalone,both; Button install,remove;
     [STAThread] static void Main(){
         Application.EnableVisualStyles();Application.Run(new Setup());
     }
     Setup(){
-        Text="JPEGli 1.3.0 Beta 1 · Windows Setup";BackColor=Color.FromArgb(6,10,35);ForeColor=Color.White;Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
+        Text="JPEGli 1.4.0 Beta 1 · Windows Setup";BackColor=Color.FromArgb(10,8,13);ForeColor=Color.White;Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
         ClientSize=new Size(500,350);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(new PictureBox{Location=new Point(24,22),Size=new Size(62,62),SizeMode=PictureBoxSizeMode.Zoom,Image=Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo.png"))});
@@ -41,9 +42,18 @@ class Setup:Form {
         if(File.Exists(Path.Combine(root,plugin,"C1JPEGli.dll")))both.Checked=true;
         Controls.Add(new Label{Location=new Point(50,130),Size=new Size(443,31),Text=Lang.T("JPG, WebP und AVIF per Drag-and-drop oder Rechtsklick.")});
         Controls.Add(new Label{Location=new Point(50,197),Size=new Size(432,64),Text=Lang.T("Zusätzlich das Plug-in und die TIFF-Rezepte für 8 und 16 Bit einrichten. Capture One vorher schließen.")});
-        install=new Button{Location=new Point(291,282),Size=new Size(180,43),Text=Lang.T("Installieren"),FlatStyle=FlatStyle.Flat,ForeColor=Color.Black,BackColor=Color.FromArgb(91,248,202)};
+        install=new Button{Location=new Point(291,282),Size=new Size(180,43),Text=Lang.T("Installieren"),FlatStyle=FlatStyle.Flat,ForeColor=Color.Black,BackColor=Color.FromArgb(255,38,132)};
         remove=new Button{Location=new Point(30,282),Size=new Size(170,43),Text=Lang.T("Deinstallieren"),FlatStyle=FlatStyle.Flat,Visible=File.Exists(Path.Combine(root,@"C1JPEGli\JPEGli.exe"))};
         Controls.AddRange(new Control[]{install,remove});
+        Action tips=delegate{
+            help.SetToolTip(language,Lang.English?"Change the setup and app language.":"Sprache des Setups und der App ändern.");
+            help.SetToolTip(standalone,Lang.English?"Install JPEGli and its Explorer menu without Capture One.":"JPEGli und das Explorer-Menü ohne Capture One installieren.");
+            help.SetToolTip(both,Lang.English?"Also install the Capture One plug-in and two TIFF recipes. Close Capture One first.":"Zusätzlich Plug-in und beide TIFF-Rezepte installieren. Capture One vorher schließen.");
+            help.SetToolTip(install,Lang.English?"Install or update for this Windows account. Saved settings are kept.":"Für dieses Windows-Konto installieren oder aktualisieren. Gespeicherte Einstellungen bleiben erhalten.");
+            help.SetToolTip(remove,Lang.English?"Remove JPEGli, its integration and the supplied recipes after confirmation.":"JPEGli mit Integration und den mitgelieferten Rezepten nach Rückfrage entfernen.");
+        };
+        language.SelectedIndexChanged+=delegate{tips();};tips();
+        Disposed+=delegate{help.Dispose();};
         install.Click+=delegate{Execute(false);};remove.Click+=delegate{Execute(true);};
     }
     void Execute(bool uninstall){

@@ -156,6 +156,8 @@ internal static class Lang {
         {"Die Dateiauswahl ist ungültig.","Invalid file selection."},
         {"Die Dateiauswahl konnte nicht geladen werden.","Unable to load selection."},
         {"Unvollständige Auswahl.","Incomplete selection."},
+        {"Bitte einen echten Formatordner ohne Verknüpfung verwenden.","Use a real folder for each format, not a symbolic link."},
+        {"Ersetzen ist mit Formatordnern nicht möglich.","Replacement is unavailable with format folders."},
         {"JPEGli: unbekannte Aktion.","JPEGli: unknown action."},
         {" Fehler. "," errors. "},
         {"  Details im JPEGli-Exportprotokoll.","  See the JPEGli export log for details."},

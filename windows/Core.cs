@@ -177,8 +177,9 @@ internal static class Jpegli {
         var m=new MemoryStatus{Size=(uint)Marshal.SizeOf(typeof(MemoryStatus))};
         return GlobalMemoryStatusEx(ref m)?Math.Max(384L<<20,Math.Min((long)m.Available*2/3,(long)m.Physical/3)):1024L<<20;
     }
-    static long Reserve(int w,int h,int tw,int th,bool wide,bool avif){
+    static long Reserve(int w,int h,int tw,int th,bool wide,bool avif,bool splitDepth){
         long bytes=checked((long)w*h*(wide?14:6)+(long)tw*th*((wide?32:20)+(avif?80:0))+(48L<<20));
+        if(splitDepth)bytes+=4L*((long)w*h+(long)tw*th);
         lock(memoryGate) {
             while(reserved>0 && bytes>budget-reserved)Monitor.Wait(memoryGate);
             reserved+=bytes;
@@ -188,7 +189,7 @@ internal static class Jpegli {
     // Encode from the same pixels as JPEGli. WIC writes 16-bit RGBA to
     // lossless PNG for libavif. Never use a compressed JPG as a bridge.
     static readonly SemaphoreSlim avifSlots=new SemaphoreSlim(2);
-    static void EncodeAvif(Pixels p,string dest,int quality,byte[] profile){
+    static void EncodeAvif(Pixels p,string dest,int quality,int depth,byte[] profile){
         string dir=Path.GetDirectoryName(dest),png=dest+".png",icc=dest+".icc";
         bool ownProfile=false;
         avifSlots.Wait();
@@ -203,7 +204,7 @@ internal static class Jpegli {
                 f.Position=24;
                 if(f.ReadByte()!=(wide?16:8))throw new IOException(Lang.T("Ungültige PNG-Bittiefe."));
                 f.Position=0;
-                string args="--no-overwrite -j 2 -s 6 -d 10 -y 444 --qalpha 100 -q "+quality;
+                string args="--no-overwrite -j 2 -s 6 -d "+depth+" -y 444 --qalpha 100 -q "+quality;
                 if(profile!=null){
                     using(var s=new FileStream(icc,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                         ownProfile=true;s.Write(profile,0,profile.Length);
@@ -217,10 +218,10 @@ internal static class Jpegli {
             if(ownProfile)File.Delete(icc);
         }
     }
-    static void VerifyAvif(string path,int w,int h,byte[] profile){
+    static void VerifyAvif(string path,int w,int h,int depth,byte[] profile){
         string report=Run(Path.Combine(Home,@"AVIF\avifdec.exe"),"--info -j 2 "+Path.GetFileName(path),Path.GetDirectoryName(path),s=>{});
         var fields=report.Split('\n').Select(x=>x.Trim().TrimStart('*',' ').Replace(" ","")).ToArray();
-        if(!fields.Contains("Resolution:"+w+"x"+h)||!fields.Contains("BitDepth:10")||!fields.Contains("Format:YUV444")||
+        if(!fields.Contains("Resolution:"+w+"x"+h)||!fields.Contains("BitDepth:"+depth)||!fields.Contains("Format:YUV444")||
            (profile!=null&&!fields.Contains("ICCProfile:Present("+profile.Length+"bytes)")))
             throw new IOException(Lang.T("AVIF-Prüfung fehlgeschlagen.")+" "+report);
     }
@@ -234,6 +235,25 @@ internal static class Jpegli {
         if(f.ColorContexts==null || f.ColorContexts.Count==0) return null;
         using(var st=f.ColorContexts[0].OpenProfileStream())using(var mem=new MemoryStream()) {st.CopyTo(mem);return mem.ToArray();}
     }
+    static bool HasJpegProfile(Stream input){
+        // WIC may expose a built-in color context derived from EXIF ColorSpace.
+        // Only an ICC APP2 segment can be copied to each output as a profile.
+        try{
+            input.Position=2;
+            var r=new BinaryReader(input);
+            while(input.Position+4<=input.Length&&r.ReadByte()==255){
+                int kind=r.ReadByte();
+                while(kind==255&&input.Position<input.Length)kind=r.ReadByte();
+                if(kind==0xda||kind==0xd9||input.Position+2>input.Length)return false;
+                int length=(r.ReadByte()<<8)|r.ReadByte();
+                long next=input.Position+length-2;
+                if(length<2||next>input.Length)return false;
+                if(kind==0xe2&&length>=16&&Encoding.ASCII.GetString(r.ReadBytes(12))=="ICC_PROFILE\0")return true;
+                input.Position=next;
+            }
+            return false;
+        }finally{input.Position=0;}
+    }
     static void Verify(string path,int w,int h,byte[] profile,bool fullDecode) {
         using(var fs=File.OpenRead(path)) {
             fs.Seek(-2,SeekOrigin.End);
@@ -241,8 +261,10 @@ internal static class Jpegli {
             fs.Position=0;
             var frame=new JpegBitmapDecoder(fs,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.None).Frames[0];
             if(frame.PixelWidth!=w || frame.PixelHeight!=h) throw new IOException(Lang.T("Bildmaße stimmen nicht überein."));
-            byte[] icc=Profile(frame);
-            if(profile!=null && (icc==null || !profile.SequenceEqual(icc))) throw new IOException(Lang.T("ICC-Profil konnte nicht bestätigt werden."));
+            if(profile!=null){
+                byte[] icc=Profile(frame);
+                if(icc==null||!profile.SequenceEqual(icc))throw new IOException(Lang.T("ICC-Profil konnte nicht bestätigt werden."));
+            }
             // Before replacing or removing a file always verify every pixel.
             if(!fullDecode)return;
             // Strict, full-resolution decode for larger images. The encoder's
@@ -273,13 +295,16 @@ internal static class Jpegli {
     public static string[] Targets(string file,Options o,string folder,string suffix,bool replace){
         var src=new FileInfo(file);
         if(suffix.IndexOfAny(Path.GetInvalidFileNameChars())>=0)throw new IOException(Lang.T("Ungültiges Zeichen im Namenszusatz."));
+        if(replace&&o.Folders)throw new IOException(Lang.T("Ersetzen ist mit Formatordnern nicht möglich."));
         if(replace && !String.IsNullOrEmpty(folder))throw new IOException(Lang.T("Ersetzen ist nur im Originalordner möglich."));
-        string stem=Path.Combine(String.IsNullOrEmpty(folder)?src.Directory.FullName:Path.GetFullPath(folder),Path.GetFileNameWithoutExtension(src.Name)+suffix);
+        string dest=String.IsNullOrEmpty(folder)?src.Directory.FullName:Path.GetFullPath(folder);
+        string stem=Path.GetFileNameWithoutExtension(src.Name)+suffix;
         bool original=replace&&suffix.Length==0;
+        Func<string,string,string> target=(name,ext)=>Path.Combine(o.Folders?Path.Combine(dest,name):dest,stem+ext);
         var list=new List<string>();
-        if(o.Jpg)list.Add(original&&src.Extension.StartsWith(".j",StringComparison.OrdinalIgnoreCase)?src.FullName:stem+".jpg");
-        if(o.Web)list.Add(original&&src.Extension.Equals(".webp",StringComparison.OrdinalIgnoreCase)?src.FullName:stem+".webp");
-        if(o.Avif)list.Add(stem+".avif");
+        if(o.Jpg)list.Add(original&&src.Extension.StartsWith(".j",StringComparison.OrdinalIgnoreCase)?src.FullName:target("JPG",".jpg"));
+        if(o.Web)list.Add(original&&src.Extension.Equals(".webp",StringComparison.OrdinalIgnoreCase)?src.FullName:target("WebP",".webp"));
+        if(o.Avif)list.Add(target("AVIF",".avif"));
         return list.ToArray();
     }
     static void Recycle(string path) {
@@ -295,8 +320,10 @@ internal static class Jpegli {
         }catch{}
         return false;
     }
-    static void CheckPng(Stream input){
+    static int CheckPng(Stream input){
         var r=new BinaryReader(input);
+        input.Position=24;
+        int depth=r.ReadByte();
         input.Position=8;
         while(input.Position+8<=input.Length){
             byte[] b=r.ReadBytes(4);
@@ -307,17 +334,30 @@ internal static class Jpegli {
             input.Position+=n+4;
         }
         input.Position=0;
+        return depth;
+    }
+    static bool HighDepth(PixelFormat format){
+        return format==PixelFormats.Rgb48||format==PixelFormats.Rgba64||format==PixelFormats.Prgba64||format==PixelFormats.Gray16;
+    }
+    static void CheckFolders(string[] files,bool create){
+        foreach(var file in files){
+            var dir=new DirectoryInfo(Path.GetDirectoryName(file));
+            if(create)dir.Create();
+            dir.Refresh();
+            if(!dir.Exists||(dir.Attributes&FileAttributes.ReparsePoint)!=0)
+                throw new IOException(Lang.T("Bitte einen echten Formatordner ohne Verknüpfung verwenden.")+" "+dir.FullName);
+        }
     }
     static readonly object publishGate=new object();
     static void Publish(string[] files,string[] temp,string source,bool replace){
-        // Allocate a common numbered stem for both outputs. A failed move
+        // Allocate the same suffix across formats. A failed move
         // never authorizes removing the input or overwriting another file.
         lock(publishGate){
             if(!replace){
-                string stem=Path.Combine(Path.GetDirectoryName(files[0]),Path.GetFileNameWithoutExtension(files[0]));
+                string[] stems=files.Select(p=>Path.Combine(Path.GetDirectoryName(p),Path.GetFileNameWithoutExtension(p))).ToArray();
                 for(int n=1;files.Any(p=>File.Exists(p)||Directory.Exists(p));n++){
                     if(n>9999)throw new IOException(Lang.T("Kein freier Name im Zielordner."));
-                    for(int i=0;i<files.Length;i++)files[i]=stem+" ("+n+")"+Path.GetExtension(files[i]);
+                    for(int i=0;i<files.Length;i++)files[i]=stems[i]+" ("+n+")"+Path.GetExtension(files[i]);
                 }
             }
             for(int i=0;i<files.Length;i++)
@@ -344,17 +384,18 @@ internal static class Jpegli {
                 throw new IOException(Lang.T("Ziel existiert bereits. Original bleibt erhalten."));
         }
         string dest=Path.GetDirectoryName(files[0]);
-        string[] temp=files.Select(p=>Path.Combine(dest,"c1jpegli-"+Guid.NewGuid().ToString("N")+Path.GetExtension(p).ToLowerInvariant())).ToArray();
+        string[] temp=files.Select(p=>Path.Combine(Path.GetDirectoryName(p),"c1jpegli-"+Guid.NewGuid().ToString("N")+Path.GetExtension(p).ToLowerInvariant())).ToArray();
         long length=src.Length; DateTime time=src.LastWriteTimeUtc;
-        long memory=0;bool wide=false;
+        long memory=0;bool wide=false;int avifDepth=8;
         slots.Wait();
         try{
             using(var input=new FileStream(src.FullName,FileMode.Open,FileAccess.Read,FileShare.Read)){
-                int w,h,tw,th;byte[] profile;bool rotated;
+                int w,h,tw,th;byte[] profile;bool rotated,sourceWide=false;
                 BitmapFrame frame=null;
                 if(web)WebP.Read(input,out w,out h,out profile,out rotated);
                 else{
-                    if(png)CheckPng(input);
+                    int pngDepth=png?CheckPng(input):0;
+                    bool readProfile=!jpeg||HasJpegProfile(input);
                     const BitmapCreateOptions flags=BitmapCreateOptions.PreservePixelFormat;
                     const BitmapCacheOption cache=BitmapCacheOption.None;
                     BitmapDecoder decoder;
@@ -363,20 +404,25 @@ internal static class Jpegli {
                     else decoder=new TiffBitmapDecoder(input,flags,cache);
                     if(decoder.Frames.Count!=1)throw new IOException(Lang.T("Mehrseitiges Bild übersprungen."));
                     frame=decoder.Frames[0];w=frame.PixelWidth;h=frame.PixelHeight;
-                    rotated=o.Resize&&Rotated(frame);profile=Profile(frame);
+                    sourceWide=png?pngDepth>8:HighDepth(frame.Format);
+                    rotated=o.Resize&&Rotated(frame);profile=readProfile?Profile(frame):null;
                     if(frame.Format==PixelFormats.Cmyk32 || (profile!=null&&profile.Length>=20&&Encoding.ASCII.GetString(profile,16,4)!="RGB "))
                         throw new IOException(Lang.T("Bitte zuerst in sRGB umwandeln."));
                 }
                 o.Dimensions(w,h,rotated,out tw,out th);
                 bool scale=w!=tw||h!=th,full=replace||cleanup;
                 // The recipe owns the TIFF depth, independent of the app preference.
-                wide=(recipe||o.Bits==16)&&frame!=null&&(frame.Format==PixelFormats.Rgb48||
-                    frame.Format==PixelFormats.Rgba64||frame.Format==PixelFormats.Prgba64||frame.Format==PixelFormats.Gray16);
-                memory=Reserve(w,h,tw,th,wide,o.Avif);
+                wide=sourceWide&&(recipe||o.Bits==16);
+                avifDepth=sourceWide?o.AvifDepth:8;
+                bool avifWide=o.Avif&&(wide||avifDepth==10);
+                bool separateAvif=avifWide&&!wide;
+                memory=Reserve(w,h,tw,th,wide||avifWide,o.Avif,separateAvif&&(o.Jpg||o.Web));
+                if(o.Folders)CheckFolders(files,true);
                 Preload();
                 Pixels pixels=null;
-                if(web||png||o.Web||o.Avif||scale||frame.Format==PixelFormats.Rgba64||frame.Format==PixelFormats.Prgba64||
-                   frame.Format==PixelFormats.Bgra32||frame.Format==PixelFormats.Pbgra32||(wide&&frame.Format==PixelFormats.Gray16)){
+                if((!separateAvif||o.Jpg||o.Web)&&
+                   (web||png||o.Web||o.Avif||scale||frame.Format==PixelFormats.Rgba64||frame.Format==PixelFormats.Prgba64||
+                    frame.Format==PixelFormats.Bgra32||frame.Format==PixelFormats.Pbgra32||(wide&&frame.Format==PixelFormats.Gray16))){
                     pixels=web?WebP.Decode(input,w,h):new Pixels(frame,wide);
                     if(scale)pixels=Lanczos.Resize(pixels,tw,th,o.Gamma);
                 }
@@ -387,15 +433,22 @@ internal static class Jpegli {
                     });
                 }
                 if(o.Web)WebP.Write(pixels.ForWebP(),temp[o.Jpg?1:0],o);
-                if(o.Avif)EncodeAvif(pixels,temp[temp.Length-1],o.AvifQuality,profile);
+                if(o.Avif){
+                    if(separateAvif){
+                        pixels=new Pixels(frame,true);
+                        if(scale)pixels=Lanczos.Resize(pixels,tw,th,o.Gamma);
+                    }
+                    EncodeAvif(pixels,temp[temp.Length-1],o.AvifQuality,avifDepth,profile);
+                }
                 for(int i=0;i<temp.Length;i++){
                     string f=temp[i];
                     Metadata(src.FullName,f);
                     if(o.Jpg&&i==0)Verify(f,tw,th,profile,full);
-                    else if(f.EndsWith(".avif"))VerifyAvif(f,tw,th,profile);
+                    else if(f.EndsWith(".avif"))VerifyAvif(f,tw,th,avifDepth,profile);
                     else WebP.Verify(f,tw,th,profile,full);
                     File.SetLastWriteTimeUtc(f,time);
                 }
+                if(o.Folders)CheckFolders(files,false);
                 Publish(files,temp,src.FullName,replace);
             }
             if(replace){
@@ -413,7 +466,7 @@ internal static class Jpegli {
                 if(src.Exists&&src.Length==length&&src.LastWriteTimeUtc==time&&files.All(File.Exists))
                     try{src.Delete();}catch(Exception e){Log(Lang.T("TIFF bleibt erhalten: ")+e.Message);}
             }
-            Log("OK "+(wide?"16 bit ":"8 bit ")+(o.Jpg?"JPG "+o.Q+" ":"")+(o.Web?"WebP "+(o.Lossless?"lossless":o.WebQuality.ToString())+" ":"")+(o.Avif?"AVIF 10 bit "+o.AvifQuality+" ":"")+String.Join(" | ",files));
+            Log("OK "+(wide?"16 bit ":"8 bit ")+(o.Jpg?"JPG "+o.Q+" ":"")+(o.Web?"WebP "+(o.Lossless?"lossless":o.WebQuality.ToString())+" ":"")+(o.Avif?"AVIF "+avifDepth+" bit "+o.AvifQuality+" ":"")+String.Join(" | ",files));
             return files;
         }finally{
             if(memory!=0)lock(memoryGate){reserved-=memory;Monitor.PulseAll(memoryGate);}

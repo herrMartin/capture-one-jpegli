@@ -2,250 +2,397 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Windows.Forms;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Reflection;
-using System.Collections.Generic;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Input;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
+using System.Windows.Markup;
+using Microsoft.Win32;
 
-class QualityBar:Control {
-    internal int Minimum=1,Value=90;
-    public Action<int> Change;
-    public QualityBar(){
-        DoubleBuffered=true;Cursor=Cursors.Hand;TabStop=true;AccessibleName=Lang.T("Qualität");AccessibleRole=AccessibleRole.Slider;
-    }
-    protected override void OnPaint(PaintEventArgs e) {
-        if(Width<4||Height<4)return;var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-        float m=Height*.38f,y=Height/2f,end=Width-m,x=m+(end-m)*(Value-Minimum)/(100f-Minimum);
-        using(var rail=new Pen(Color.FromArgb(52,63,93),Height*.18f){StartCap=LineCap.Round,EndCap=LineCap.Round})
-            g.DrawLine(rail,m,y,end,y);
-        if(!Enabled)return;
-        using(var brush=new LinearGradientBrush(ClientRectangle,Color.FromArgb(0,175,253),Color.FromArgb(99,255,177),0f))
-        using(var p=new Pen(brush,Height*.18f){StartCap=LineCap.Round,EndCap=LineCap.Round}){
-            g.DrawLine(p,m,y,x,y);
-            using(var glow=new SolidBrush(Color.FromArgb(Focused?95:45,49,245,219)))g.FillEllipse(glow,x-m,y-m,2*m,2*m);
-            float r=m*.69f;g.FillEllipse(Brushes.White,x-r,y-r,2*r,2*r);r*=.58f;g.FillEllipse(brush,x-r,y-r,2*r,2*r);
-        }
-    }
-    void SetAt(int x){float m=Height*.38f;Change((int)Math.Round(Minimum+(100-Minimum)*(x-m)/(Width-2*m)));}
-    protected override void OnMouseDown(MouseEventArgs e){Focus();if(e.Button==MouseButtons.Left)SetAt(e.X);}
-    protected override void OnMouseMove(MouseEventArgs e){if(e.Button==MouseButtons.Left)SetAt(e.X);}
-    protected override bool IsInputKey(Keys k){return k==Keys.Left||k==Keys.Right||k==Keys.Home||k==Keys.End||base.IsInputKey(k);}
-    protected override void OnKeyDown(KeyEventArgs e){if(e.KeyCode==Keys.Left)Change(Value-1);if(e.KeyCode==Keys.Right)Change(Value+1);if(e.KeyCode==Keys.Home)Change(Minimum);if(e.KeyCode==Keys.End)Change(100);}
-    protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);Invalidate();}
-    protected override void OnGotFocus(EventArgs e){Invalidate();}
-    protected override void OnLostFocus(EventArgs e){Invalidate();}
-}
-class Desktop:Form {
-    const string Version="1.3.0 Beta 1";
-    static readonly Color bg=Color.FromArgb(6,10,35),card=Color.FromArgb(18,26,57),light=Color.FromArgb(175,193,221),
-       mint=Color.FromArgb(91,248,202),ink=Color.FromArgb(4,23,42),field=Color.FromArgb(33,46,81),danger=Color.FromArgb(255,176,132);
-    NumericUpDown number,webNumber,avifNumber,dimension;
-    QualityBar bar,webBar,avifBar;
-    Label feedback,preview,folderLabel,measure;
-    ComboBox axis,direction,language,depth;
+internal sealed class Desktop : Window {
+    const string Version="1.4.0 Beta 1";
+    static readonly Brush pink=Paint("#FF2184"),card=Paint("#111015"),muted=Paint("#D2CDD7"),edge=Paint("#716C76");
+    static readonly int[] scales={75,85,90,100,110,125,150};
+    readonly ScrollViewer viewport=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
+    readonly StackPanel root=new StackPanel{Width=1100,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    readonly List<FrameworkElement> edit=new List<FrameworkElement>();
+    IntField number,webNumber,avifNumber,dimension,maximum;
+    Rail bar,webBar,avifBar,range;
+    TextBlock feedback,folderLabel,selection,safety,measure;
+    TextBlock[] preview=new TextBlock[3];
+    ComboBox axis,direction,language,depth,location,zoom;
     ProgressBar progress;
     TextBox suffix;
-    CheckBox use,jpg,web,avif,lossless,resize,gamma;
-    Button[] modes=new Button[3];
-    Button drop,browse,stop,showFolder,save,clear;
-    string folder="",last="";int mode;bool busy;volatile bool cancel;
+    CheckBox jpg,web,avif,lossless,resize,gamma,use,folders;
+    Button drop,browse,stop,showFolder,save,clear,export,eight,ten;
+    FrameworkElement settings;
+    string folder="",last="";
+    int mode,avifDepth,percent;
+    bool busy,building;
+    volatile bool cancel;
     string[] pending=new string[0];
-    readonly List<Action<float,int,int>> layout=new List<Action<float,int,int>>();
-    static float dpi=1;
-    [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetProcessDPIAware();
-    [STAThread] static void Main(string[] args) {
-        SetProcessDPIAware();
-        Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+
+    [STAThread] static void Main(string[] args){
         if(args.Length>0&&args[0]=="--selection"){
             try{args=Explorer.Read(args);}catch(Exception e){MessageBox.Show(e.Message,"JPEGli");return;}
         }
+        var app=new Application();
         var win=new Desktop();
         if(args.Length>0)win.Queue(args);
-        Application.Run(win);
+        app.Run(win);
     }
-    static Font F(float size,bool bold=false){return new Font(bold?"Segoe UI Semibold":"Segoe UI",size,FontStyle.Regular,GraphicsUnit.Pixel);}
-    T Put<T>(T c,int x,int y,int w,int h,int stretch=0,int shift=0,int bottom=0) where T:Control{
-        Controls.Add(c);
-        float font=c.Font.SizeInPoints*96/72;bool bold=c.Font.Name.EndsWith("Semibold");
-        layout.Add((s,dx,dy)=>{
-            float size=(float)Math.Round(s*font,1);
-            if(Math.Abs(c.Font.SizeInPoints*96/72-size)>.09f)c.Font=F(size,bold);
-            c.SetBounds((int)Math.Round(x*s)+shift*dx/2,(int)Math.Round(y*s)+(bottom==1?dy:0),
-                (int)Math.Round(w*s)+stretch*dx/2,(int)Math.Round(h*s)+(bottom==2?dy:0));
-        });
+    static string T(string de,string en){return Lang.English?en:de;}
+    static Brush Paint(string hex){var b=(Brush)new BrushConverter().ConvertFromString(hex);b.Freeze();return b;}
+    static FrameworkElement Gap(double width){return new Border{Width=width};}
+    static Border Line(){return new Border{Background=Paint("#47434C"),Height=1,Margin=new Thickness(0,4,0,4)};}
+    static TextBlock Label(string s,double font=18,Brush color=null){
+        return new TextBlock{Text=s,FontWeight=FontWeights.SemiBold,Foreground=color??Brushes.White,
+            FontSize=font,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
+    }
+    static TextBlock Glyph(string glyph,double size=25,Brush color=null){
+        var icon=Label(glyph,size,color??pink);icon.FontFamily=new FontFamily("Segoe MDL2 Assets");icon.FontWeight=FontWeights.Normal;return icon;
+    }
+    static FrameworkElement FolderIcon(){
+        return new System.Windows.Shapes.Path{Data=Geometry.Parse("M 2 4 L 11 4 L 14 7 L 29 7 Q 31 7 31 9 L 31 24 Q 31 26 29 26 L 3 26 Q 1 26 1 24 L 1 6 Q 1 4 2 4 Z"),
+            Stroke=pink,StrokeThickness=2.4,StrokeLineJoin=PenLineJoin.Round,VerticalAlignment=VerticalAlignment.Center};
+    }
+    static StackPanel Stack(params UIElement[] children){
+        var p=new StackPanel();foreach(var c in children)p.Children.Add(c);return p;
+    }
+    static Grid Row(double height,params FrameworkElement[] items){
+        var g=new Grid{Height=height};
+        foreach(var c in items){
+            // The one flexible cell in each row is marked with a star.
+            bool flex=c.Tag as string=="*";
+            g.ColumnDefinitions.Add(new ColumnDefinition{Width=flex?new GridLength(1,GridUnitType.Star):GridLength.Auto});
+            Grid.SetColumn(c,g.Children.Count);g.Children.Add(c);
+        }
+        return g;
+    }
+    static TItem Flex<TItem>(TItem c) where TItem:FrameworkElement {c.Tag="*";return c;}
+    static TItem W<TItem>(TItem c,double w) where TItem:FrameworkElement {c.Width=w;return c;}
+    static Border Card(UIElement content){
+        return new Border{Background=card,BorderBrush=edge,BorderThickness=new Thickness(1.3),CornerRadius=new CornerRadius(16),
+            Padding=new Thickness(21,12,21,12),Child=content};
+    }
+    static TItem Help<TItem>(TItem c,string description,string name=null) where TItem:FrameworkElement {
+        c.ToolTip=new ToolTip{Content=new TextBlock{Text=description,MaxWidth=410,TextWrapping=TextWrapping.Wrap,FontSize=17,Foreground=Brushes.White},
+            Background=Paint("#29242E"),BorderBrush=pink,Padding=new Thickness(12,9,12,9)};
+        ToolTipService.SetShowOnDisabled(c,true);ToolTipService.SetInitialShowDelay(c,330);ToolTipService.SetShowDuration(c,30000);
+        c.SetValue(AutomationProperties.HelpTextProperty,description);
+        if(name!=null)AutomationProperties.SetName(c,name);
         return c;
     }
-    Label L(string text,int x,int y,int w,int h,float f,Color color,bool bold=false,int stretch=0,int shift=0,int bottom=0){
-        return Put(new Label{Text=text,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Font=F(f,bold),ForeColor=color,BackColor=Color.Transparent,UseMnemonic=false},x,y,w,h,stretch,shift,bottom);
+    static Button Btn(string label,Action action,string help,double font=18){
+        var b=new Button{Content=label,FontSize=font,Height=41,VerticalAlignment=VerticalAlignment.Center};
+        b.Click+=delegate{try{action();}catch(Exception e){MessageBox.Show(e.Message,"JPEGli");}};
+        return Help(b,help,label);
     }
-    Button Btn(string text,int x,int y,int w,int h,Action action,int stretch=0,int shift=0,int bottom=0,int size=15){
-        var b=Put(new Button{Text=text,FlatStyle=FlatStyle.Flat,BackColor=field,ForeColor=Color.White,Font=F(size,true),Cursor=Cursors.Hand},x,y,w,h,stretch,shift,bottom);
-        b.FlatAppearance.BorderSize=0;b.Click+=delegate{action();};return b;
+    static CheckBox Box(string label,bool on,string help,double font=18){
+        return Help(new CheckBox{Content=label,IsChecked=on,FontSize=font,VerticalAlignment=VerticalAlignment.Center},help,label);
     }
-    CheckBox Box(string text,int x,int y,int w,bool on,int shift=0,int size=15){
-        return Put(new CheckBox{Text=text,Checked=on,BackColor=card,ForeColor=Color.White,Font=F(size,true),Cursor=Cursors.Hand},x,y,w,32,0,shift);
+    static ComboBox Menu(string title,string[] items,int selected,string help,int width,params string[] hints){
+        var c=new ComboBox{FontSize=18,Height=41,Width=width,VerticalAlignment=VerticalAlignment.Center};
+        for(int i=0;i<items.Length;i++)c.Items.Add(Help(new ComboBoxItem{Content=items[i]},i<hints.Length?hints[i]:help,items[i]));
+        c.SelectedIndex=selected;
+        return Help(c,help,title);
     }
-    NumericUpDown Num(string title,int x,int y,int w,int low,int high,int n,int shift){
-        return Put(new NumericUpDown{Minimum=low,Maximum=high,Value=n,BackColor=field,ForeColor=mint,BorderStyle=BorderStyle.FixedSingle,Font=F(19,true),TextAlign=HorizontalAlignment.Center,AccessibleName=title},x,y,w,34,0,shift);
-    }
-    ComboBox MenuList(string title,string[] items,int selected,int x,int y,int w,int shift=0,int stretch=0){
-        var c=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=field,ForeColor=Color.White,Font=F(16),AccessibleName=title},x,y,w,31,stretch,shift);
-        c.DrawMode=DrawMode.OwnerDrawFixed;
-        c.DrawItem+=delegate(object sender,DrawItemEventArgs e){if(e.Index<0)return;using(var b=new SolidBrush((e.State&DrawItemState.Selected)!=0?Color.FromArgb(41,69,105):field))e.Graphics.FillRectangle(b,e.Bounds);TextRenderer.DrawText(e.Graphics,c.Items[e.Index].ToString(),c.Font,e.Bounds,c.Enabled?Color.White:light,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.NoPrefix);};
-        c.FontChanged+=delegate{c.ItemHeight=c.Font.Height+3;};c.ItemHeight=c.Font.Height+3;
-        c.Items.AddRange(items);c.SelectedIndex=selected;return c;
-    }
-    QualityBar Slider(int x,int shift,NumericUpDown n,int y=148,int width=308,int stretch=1){
-        var b=Put(new QualityBar{Minimum=(int)n.Minimum,Value=(int)n.Value,BackColor=card,AccessibleName=n.AccessibleName},x,y,width,40,stretch,shift);
-        b.Change=v=>n.Value=Math.Max((int)n.Minimum,Math.Min(100,v));
-        n.ValueChanged+=delegate{b.Value=(int)n.Value;b.Invalidate();};return b;
-    }
-    float scale;int extraX,extraY;
-    void Arrange(){
-        if(WindowState==FormWindowState.Minimized||drop==null)return;
-        scale=Math.Min(ClientSize.Width/920f,ClientSize.Height/790f);
-        extraX=ClientSize.Width-(int)Math.Round(920*scale);extraY=ClientSize.Height-(int)Math.Round(790*scale);
-        SuspendLayout();foreach(var a in layout)a(scale,extraX,extraY);ResumeLayout(false);Invalidate(true);
-    }
-    void Card(Graphics g,int x,int y,int w,int h,int shift,int stretch){
-        float left=x*scale+shift*extraX/2,top=y*scale,right=left+w*scale+stretch*extraX/2,bot=top+h*scale,d=24*scale;
-        using(var path=new GraphicsPath())using(var b=new SolidBrush(card)){
-            path.AddArc(left,top,d,d,180,90);path.AddArc(right-d,top,d,d,270,90);
-            path.AddArc(right-d,bot-d,d,d,0,90);path.AddArc(left,bot-d,d,d,90,90);path.CloseFigure();g.FillPath(b,path);
+    static bool On(CheckBox c){return c.IsChecked==true;}
+    static void Visible(UIElement c,bool show){c.Visibility=show?Visibility.Visible:Visibility.Collapsed;}
+    static Brush Sky(){
+        // A small cached tile keeps window resizing and scrolling independent of the number of stars.
+        var visual=new DrawingGroup();var random=new Random(31);
+        using(var dc=visual.Open()){
+            dc.PushClip(new RectangleGeometry(new Rect(0,0,680,440)));
+            dc.DrawRectangle(Paint("#08070B"),null,new Rect(0,0,680,440));
+            var halo=new RadialGradientBrush(Color.FromArgb(72,202,15,99),Color.FromArgb(0,202,15,99));
+            dc.PushTransform(new RotateTransform(-25,365,76));
+            dc.DrawEllipse(halo,null,new Point(365,76),244,72);dc.Pop();
+            Brush[] dust={Paint("#933559"),Paint("#BA4379"),Paint("#513143"),Paint("#DD8CB6")};
+            for(int i=0;i<570;i++){
+                double r=.28+.73*random.NextDouble();
+                dc.DrawEllipse(dust[i%4],null,new Point(random.Next(680),random.Next(440)),r,r);
+            }
+            dc.Pop();
         }
+        var sky=new DrawingBrush(visual){TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,680,440)};
+        sky.Freeze();return sky;
     }
-    protected override void OnPaint(PaintEventArgs e){
-        base.OnPaint(e);if(scale<=0)return;
-        var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-        Card(g,24,94,429,132,0,1);Card(g,467,94,429,132,1,1);
-        Card(g,24,240,872,62,0,2);
-        Card(g,24,316,872,116,0,2);Card(g,24,446,872,143,0,2);
+    static BitmapSource Logo(){
+        using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo.png")){
+            var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;
+            b.DecodePixelWidth=192;b.StreamSource=s;b.EndInit();b.Freeze();return b;
+        }
     }
     public Desktop(){
-        SuspendLayout();DoubleBuffered=true;Text="JPEGli "+Version+" · Windows";BackColor=bg;ForeColor=Color.White;
-        Font=F(15);FormBorderStyle=FormBorderStyle.Sizable;StartPosition=FormStartPosition.CenterScreen;
-        AutoScaleMode=AutoScaleMode.None;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        using(var g=CreateGraphics())dpi=Math.Max(1,g.DpiX/96f);
-        var area=Screen.FromControl(this).WorkingArea;
-        float init=Math.Min(Math.Max(1.05f,dpi),Math.Min((area.Width-32)/920f,(area.Height-54)/790f));
-        ClientSize=new Size((int)(920*init),(int)(790*init));
-        MinimumSize=SizeFromClientSize(new Size(Math.Min(ClientSize.Width,828),Math.Min(ClientSize.Height,710)));
+        using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml"))
+            Resources=(ResourceDictionary)XamlReader.Load(s);
+        Background=Sky();Foreground=Brushes.White;FontSize=18;FontFamily=new FontFamily("Segoe UI");
+        UseLayoutRounding=true;WindowStartupLocation=WindowStartupLocation.CenterScreen;Icon=Logo();
+        MinWidth=560;MinHeight=420;Content=viewport;viewport.Content=root;root.Margin=new Thickness(16,6,16,10);
         Options o;bool reset=false;
         try{o=Options.Load();}catch{o=new Options();reset=true;}
-        var logo=Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo.png");
-        Put(new PictureBox{Image=Image.FromStream(logo),SizeMode=PictureBoxSizeMode.Zoom},25,15,62,62);
-        L("JPEGli",100,11,101,41,30,Color.White,true);
-        L("v"+Version,203,19,117,29,15,mint,true);
-        L(Lang.T("TIFF, JPG, PNG und WebP"),102,51,215,24,15,light);
-        L(Lang.T("Verarbeitung"),328,12,150,22,14,light,false,0,2);
-        depth=MenuList(Lang.T("Bittiefe pro Kanal"),new[]{Lang.T("8 Bit/Kanal"),Lang.T("16 Bit/Kanal")},o.Bits==16?1:0,328,38,146,2);
-        language=MenuList("Language / Sprache",new[]{"Deutsch","English"},Lang.English?1:0,488,31,135,2);
-        language.SelectedIndexChanged+=delegate{ChangeLanguage();};
-        Btn("GitHub  ↗",636,28,122,37,delegate{try{Process.Start(new ProcessStartInfo("https://github.com/herrMartin/capture-one-jpegli"){UseShellExecute=true});}catch(Exception e){MessageBox.Show(e.Message);}},0,2);
-        Btn(Lang.T("Protokoll"),770,28,126,37,delegate{string f=Path.Combine(Jpegli.Home,"Export.log");if(File.Exists(f))Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+f+"\"");else MessageBox.Show(Lang.T("Noch keine Exporte."));},0,2);
-        jpg=Box("JPG  ·  JPEGli",45,105,213,o.Jpg,0,19);
-        Btn(Lang.T("Standard 90"),302,106,131,30,delegate{if(!busy)number.Value=90;},0,1,0,14);
-        number=Num(Lang.T("JPG-Qualität"),359,152,74,1,100,o.Q,1);bar=Slider(41,0,number);
-        L(Lang.T("Kleinere Datei"),45,187,172,26,14,light);
-        L(Lang.T("Mehr Details"),266,187,140,26,14,light,false,0,1);
-        web=Box("WebP",488,105,128,o.Web,1,19);lossless=Box(Lang.T("Verlustfrei"),756,106,130,o.Lossless,2);
-        webNumber=Num(Lang.T("WebP-Qualität"),802,152,74,0,100,o.WebQuality,2);webBar=Slider(484,1,webNumber);
-        L(Lang.T("Kleinere Datei"),488,187,171,26,14,light,false,0,1);
-        L(Lang.T("Mehr Details"),709,187,144,26,14,light,false,0,2);
-        avif=Box(Lang.T("AVIF  ·  10 Bit"),45,255,184,o.Avif,0,19);
-        L(Lang.T("Qualität"),250,255,93,32,15,light);
-        avifNumber=Num(Lang.T("AVIF-Qualität"),802,255,74,0,100,o.AvifQuality,2);
-        avifBar=Slider(348,0,avifNumber,251,443,2);
-        resize=Box(Lang.T("Größe ändern"),45,327,198,o.Resize,0,18);
-        measure=L(Lang.T("Lanczos-3  ·  Proportionen beibehalten"),249,328,385,29,15,light,false,2);
-        gamma=Box(Lang.T("Gammakorrektur"),688,327,190,o.Gamma,2);
-        axis=MenuList(Lang.T("Vorgabe"),new[]{Lang.T("Breite"),Lang.T("Höhe")},o.Height?1:0,45,376,155);
-        dimension=Num(Lang.T("Pixel"),214,374,114,1,65535,o.Size,0);
-        L("px",338,375,38,28,16,light);
-        direction=MenuList(Lang.T("Skalierung"),new[]{Lang.T("Nur verkleinern"),Lang.T("Nur vergrößern"),Lang.T("Vergrößern und verkleinern")},o.Direction,388,376,287,0,2);
-        L("Lanczos-3",708,374,161,29,16,mint,true,0,2);
-        L(Lang.T("Speicherort"),45,459,149,32,18,Color.White,true);
-        string[] labels={Lang.T("Neben Original"),Lang.T("Eigener Ordner"),Lang.T("Original ersetzen")};
-        for(int i=0;i<3;i++){int j=i;modes[i]=Btn(labels[i],208+224*i,458,217,36,delegate{if(j==1&&folder==""&&!ChooseFolder())return;mode=j;UpdateTarget();},0,2);}
-        folderLabel=L("",45,500,716,33,15,light,false,2);
-        browse=Btn(Lang.T("Ändern"),775,501,98,31,delegate{ChooseFolder();UpdateTarget();},0,2);
-        use=Box(Lang.T("Namenszusatz"),45,541,159,true);
-        suffix=Put(new TextBox{Text="-JPEGli",MaxLength=70,BorderStyle=BorderStyle.FixedSingle,Font=F(16),BackColor=field,ForeColor=Color.White,AccessibleName=Lang.T("Namenszusatz")},208,544,216,30);
-        preview=L("",435,540,445,33,14,mint,false,2);
-        drop=Btn(Lang.T("↓   Bilder hier ablegen oder auswählen"),24,604,872,67,Pick,2,0,2,20);
-        drop.BackColor=Color.FromArgb(10,45,65);drop.ForeColor=mint;drop.FlatAppearance.BorderSize=1;drop.FlatAppearance.BorderColor=mint;
-        drop.FlatAppearance.MouseOverBackColor=Color.FromArgb(12,65,84);
-        feedback=L(reset?Lang.T("Einstellungen nicht lesbar. Bitte neu speichern."):Lang.T("Bereit für einzelne Bilder oder ganze Stapel."),25,678,870,28,15,light,false,2,0,1);
-        progress=Put(new ProgressBar{Style=ProgressBarStyle.Continuous},25,711,870,6,2,0,1);
-        showFolder=Btn(Lang.T("Zielordner öffnen"),24,731,185,39,delegate{if(Directory.Exists(last))Process.Start("explorer.exe","\""+last+"\"");},0,0,1);
-        showFolder.Enabled=false;
-        stop=Btn(Lang.T("Anhalten"),228,731,160,39,delegate{cancel=true;stop.Enabled=false;feedback.Text=Lang.T("Laufende Bilder werden noch abgeschlossen.");},0,0,1);stop.Visible=false;
-        clear=Btn(Lang.T("Auswahl leeren"),228,731,160,39,delegate{Queue(new string[0]);},0,0,1);clear.Visible=false;
-        save=Btn(Lang.T("Einstellungen speichern"),652,731,244,39,delegate{try{Snapshot().Save();feedback.Text=Lang.T("Gespeichert. In Capture One gilt die Bittiefe des TIFF-Rezepts.");}catch(Exception e){MessageBox.Show(e.Message);}},0,2,1);save.ForeColor=mint;
-        foreach(var c in new[]{jpg,web,avif,lossless,resize,use})c.CheckedChanged+=delegate{UpdateTarget();};
-        suffix.TextChanged+=delegate{UpdateTarget();};axis.SelectedIndexChanged+=delegate{UpdateTarget();};
+        Build(o,"-JPEGli",true);
+        if(reset)feedback.Text=Lang.T("Einstellungen nicht lesbar. Bitte neu speichern.");
         AllowDrop=true;
-        DragEnter+=delegate(object sender,DragEventArgs e){e.Effect=!busy&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;};
-        DragDrop+=delegate(object sender,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop)){var a=(string[])e.Data.GetData(DataFormats.FileDrop);if(pending.Length>0)Queue(pending.Concat(a).ToArray());else Start(a);}};
-        FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy){e.Cancel=true;cancel=true;feedback.Text=Lang.T("Bitte kurz warten, bis die laufenden Bilder fertig sind.");}};
-        Resize+=delegate{Arrange();};UpdateTarget();ResumeLayout(false);Arrange();
+        DragOver+=delegate(object sender,DragEventArgs e){e.Effects=!busy&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
+        Drop+=delegate(object sender,DragEventArgs e){if(!busy&&e.Data.GetDataPresent(DataFormats.FileDrop))Queue(pending.Concat((string[])e.Data.GetData(DataFormats.FileDrop)).ToArray());};
+        Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){if(busy){e.Cancel=true;cancel=true;feedback.Text=Lang.T("Bitte kurz warten, bis die laufenden Bilder fertig sind.");}};
     }
-    void ChangeLanguage(){
-        Lang.English=language.SelectedIndex==1;
-        foreach(Control c in Controls){
-            if(c is Button||c is CheckBox||c is Label && c!=folderLabel && c!=preview && c!=feedback)
-                c.Text=Lang.Refresh(c.Text);
-            c.AccessibleName=Lang.Refresh(c.AccessibleName);
+    void Scale(int value){
+        percent=value;double scale=value/100.0;
+        root.LayoutTransform=new ScaleTransform(scale,scale);
+        Rect area=SystemParameters.WorkArea;
+        if(WindowState!=WindowState.Normal)return;
+        Width=Math.Min(area.Width-12,Math.Ceiling(1100*scale)+74);
+        Height=Math.Min(area.Height-12,Math.Ceiling(834*scale)+68);
+        if(IsVisible){Left=Math.Max(area.Left,Math.Min(Left,area.Right-Width));Top=Math.Max(area.Top,Math.Min(Top,area.Bottom-Height));}
+    }
+    void Build(Options o,string tail,bool useTail){
+        building=true;root.Children.Clear();edit.Clear();avifDepth=o.AvifDepth;
+        root.Children.Add(Header(o));
+        var left=Formats(o);var right=Destination(o,tail,useTail);
+        root.Children.Add(Row(395,W(left,590),Gap(14),Flex(right)));
+        root.Children.Add(new Border{Height=14});
+        var size=Sizing(o);root.Children.Add(size);
+        root.Children.Add(new Border{Height=14});
+        root.Children.Add(Actions());
+        edit.AddRange(new FrameworkElement[]{left,right,size,settings,language,zoom,drop});
+        foreach(var c in new[]{jpg,web,avif,lossless,resize,use,folders}){
+            c.Checked+=delegate{UpdateTarget();};c.Unchecked+=delegate{UpdateTarget();};
         }
-        foreach(var menu in new[]{axis,direction,depth}){
-            int index=menu.SelectedIndex;
-            for(int i=0;i<menu.Items.Count;i++)menu.Items[i]=Lang.Refresh(menu.Items[i].ToString());
-            menu.SelectedIndex=index;menu.Invalidate();
-        }
-        Queue(pending);
-        try{Lang.Save();ShellMenu.UpdateLabel();}
-        catch(Exception e){feedback.Text=e.Message;}
+        suffix.TextChanged+=delegate{UpdateTarget();};
+        building=false;Scale(o.Zoom);Queue(pending);showFolder.IsEnabled=Directory.Exists(last);
     }
-    Options Snapshot(){
-        return new Options{Avif=avif.Checked,AvifQuality=(int)avifNumber.Value,Bits=depth.SelectedIndex==1?16:8,Jpg=jpg.Checked,Web=web.Checked,Q=(int)number.Value,WebQuality=(int)webNumber.Value,Lossless=lossless.Checked,
-            Resize=resize.Checked,Height=axis.SelectedIndex==1,Size=(int)dimension.Value,Direction=direction.SelectedIndex,Gamma=gamma.Checked};
+    FrameworkElement Header(Options o){
+        var zooms=scales.Concat(new[]{o.Zoom}).Distinct().OrderBy(x=>x).ToArray();
+        zoom=Menu("Zoom",zooms.Select(v=>"Aa   "+v+" %").ToArray(),Array.IndexOf(zooms,o.Zoom),
+            T("Vergrößert Schrift, Symbole und Regler. Mit der Vorgabe speichern.","Scales text, icons and controls. Save the preset to remember this size."),141);
+        zoom.SelectionChanged+=delegate{if(!building)Scale(zooms[zoom.SelectedIndex]);};
+        language=Menu("Language / Sprache",new[]{"Deutsch","English"},Lang.English?1:0,
+            T("Sprache der App und der Plug-in-Texte ändern.","Change the language of the app and plug-in."),144);
+        language.SelectionChanged+=delegate{
+            if(building)return;
+            Lang.English=language.SelectedIndex==1;
+            Build(Snapshot(),suffix.Text,On(use));
+            try{Lang.Save();ShellMenu.UpdateLabel();}catch(Exception e){feedback.Text=e.Message;}
+        };
+        depth=Menu(Lang.T("Verarbeitung"),new[]{Lang.T("8 Bit/Kanal"),Lang.T("16 Bit/Kanal")},o.Bits==16?1:0,
+            T("Verarbeitung in der App. In Capture One entscheidet die Bittiefe des TIFF-Rezepts. Die AVIF-Bittiefe wird separat gewählt.",
+              "Standalone processing. Capture One follows the TIFF recipe. AVIF depth is set separately."),177,
+            T("Reduziert die interne Präzision für JPG und WebP auf 8 Bit.","Use 8-bit working precision for JPG and WebP."),
+            T("Erhält die feinen Abstufungen höherbittiger Quellen bis zur Übergabe an JPEGli.","Keep high-bit-depth gradations until the JPEGli encoder."));
+        var log=Btn(Lang.T("Protokoll"),delegate{
+            string f=Path.Combine(Jpegli.Home,"Export.log");
+            if(File.Exists(f))Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+f+"\"");
+            else MessageBox.Show(Lang.T("Noch keine Exporte."));
+        },T("Zeigt Details zu den Exporten und mögliche Fehler.","Read export details and error messages."));
+        var github=Btn("GitHub  ↗",()=>Process.Start(new ProcessStartInfo("https://github.com/herrMartin/capture-one-jpegli"){UseShellExecute=true}),
+            T("Anleitung, Quellcode und Downloads im Browser öffnen.","Open the guide, source code and downloads in your browser."));
+        var reset=Btn(T("JPG auf 90","Reset JPG to 90"),delegate{number.Value=90;},
+            T("Setzt nur die JPG-Qualität auf den Standardwert 90 zurück.","Reset only JPG quality to the default of 90."));
+        settings=Card(Row(48,Label(Lang.T("Verarbeitung")),Gap(16),depth,Gap(18),reset,Flex(GapAuto()),log,Gap(14),github));
+        Visible(settings,false);
+        var gear=W(Btn(T("Einstellungen","Settings"),delegate{Visible(settings,settings.Visibility!=Visibility.Visible);},
+            T("Verarbeitung, JPG-Standard, Protokoll und GitHub ein- oder ausblenden.","Toggle processing depth, JPG reset, log and GitHub.")),49);
+        gear.Content=Glyph("\uE713",26,Brushes.White);gear.Padding=new Thickness(0);edit.Add(gear);
+        selection=Label("",21);
+        clear=Btn(T("Leeren","Clear"),delegate{Queue(new string[0]);},T("Entfernt die Auswahl aus der Liste. Alle Dateien bleiben erhalten.","Clear the selection. Files on disk are untouched."),16);
+        clear.Height=35;
+        return Stack(Row(78,Help(new Image{Source=Icon,Width=57,Height=57},"JPEGli "+Version),Gap(13),Label("JPEGli",34),Gap(30),
+            Glyph("\uE91B",25,Brushes.White),Gap(14),Flex(selection),clear,Gap(14),zoom,Gap(14),language,Gap(14),gear),settings);
     }
-    string Tail {get{return use.Checked?suffix.Text.Trim():"";}}
+    static Border GapAuto(){return new Border();}
+    Grid Format(CheckBox enable,int value,int low,out IntField input,out Rail rail,string tip,FrameworkElement option=null){
+        string name=enable.Content+" "+Lang.T("Qualität");
+        input=W(Help(new IntField(value,low,100),tip,name),78);
+        rail=Help(new Rail(input,low,100),tip,name);
+        return Row(57,W(enable,144),option??Gap(0),Flex(rail),Gap(14),input);
+    }
+    Border Formats(Options o){
+        jpg=Box("JPG",o.Jpg,T("Kompatibles JPEG mit JPEGli. Transparente Bereiche werden weiß.","JPEGli creates standard JPEGs. Transparent areas become white."),25);
+        web=Box("WebP",o.Web,T("WebP mit Transparenz und 8 Bit pro Kanal ausgeben.","Export WebP with transparency at 8 bits per channel."),25);
+        avif=Box("AVIF",o.Avif,T("AVIF mit 8 oder 10 Bit exportieren. Das Codieren kann länger dauern.","Export 8- or 10-bit AVIF. Encoding may take longer."),25);
+        lossless=Box(T("WebP verlustfrei","Lossless WebP"),o.Lossless,T("WebP ohne Qualitätsverlust nach der Umwandlung in 8 Bit speichern. Der Qualitätsregler entfällt.","Lossless WebP after conversion to 8 bits. The quality setting is ignored."),16);
+        var j=Format(jpg,o.Q,1,out number,out bar,T("JPG von 1 bis 100. Höhere Werte erhalten mehr Details und erzeugen meist größere Dateien. Standard ist 90.","JPG from 1 to 100. Higher values retain more detail and usually produce larger files. The default is 90."));
+        var w=Format(web,o.WebQuality,0,out webNumber,out webBar,T("WebP von 0 bis 100. Höhere Werte erhalten mehr Details. Gilt nur bei verlustbehafteter Kompression.","WebP from 0 to 100. Higher values retain more detail. Only used in lossy mode."));
+        var a=Format(avif,o.AvifQuality,0,out avifNumber,out avifBar,T("AVIF von 0 bis 100. Höhere Werte reduzieren Kompressionsartefakte und benötigen meist mehr Speicher.","AVIF from 0 to 100. Higher values reduce compression artifacts and usually use more space."));
+        eight=W(Btn("8 Bit",delegate{avifDepth=8;UpdateTarget();},T("Auch höherbittige Quellen als AVIF mit 8 Bit pro Kanal exportieren.","Export even higher-bit-depth images as 8-bit AVIF.")),103);
+        ten=W(Btn("10 Bit",delegate{avifDepth=10;UpdateTarget();},T("Für Quellen über 8 Bit mehr Tonwertstufen erhalten. 8-Bit-Quellen bleiben automatisch bei 8 Bit.","Preserve more tones for sources above 8 bits. 8-bit sources automatically remain 8-bit.")),103);
+        return Card(Stack(Row(42,Glyph("\uE81E"),Gap(14),Label(T("Ausgabeformate","Output formats"),28)),
+            Row(34,Gap(144),Flex(Label(Lang.T("Qualität"),17,muted)),lossless),
+            j,Line(),w,Line(),a,Line(),
+            Row(51,Label(T("AVIF-Bittiefe","AVIF bit depth"),21),Gap(22),eight,Gap(5),ten),
+            Help(Row(35,Glyph("\uE946",20,muted),Gap(12),Label(T("8-Bit-Fotos bleiben automatisch bei 8 Bit.","8-bit photos always stay 8-bit."),17,muted)),
+                T("Bei gemischten Stapeln wird jedes Bild einzeln geprüft.","Each image is checked separately in a mixed batch."))));
+    }
+    Border Destination(Options o,string tail,bool useTail){
+        location=Menu(Lang.T("Speicherort"),new[]{Lang.T("Neben Original"),Lang.T("Eigener Ordner"),Lang.T("Original ersetzen")},mode,
+            T("Speicherort für die App wählen. In Capture One gilt das Exportrezept.","Choose the app output location. Capture One uses its export recipe."),270,
+            T("Kopien neben der jeweiligen Quelldatei speichern.","Save copies beside each source file."),
+            T("Einen gemeinsamen Zielordner für alle Bilder wählen.","Choose one folder for all images."),
+            T("Erst nach Rückfrage und Prüfung ersetzen. Deaktiviert Formatordner. Nur mit Sicherung verwenden.","Replace only after confirmation and verification. Turns off format folders. Back up originals first."));
+        location.SelectionChanged+=delegate{
+            if(building||location.SelectedIndex==mode)return;
+            if(location.SelectedIndex==1&&folder==""&&!ChooseFolder()){location.SelectedIndex=mode;return;}
+            mode=location.SelectedIndex;if(mode==2)folders.IsChecked=false;UpdateTarget();
+        };
+        browse=Btn(Lang.T("Ändern"),delegate{if(ChooseFolder()){location.SelectedIndex=1;UpdateTarget();}},
+            T("Zielordner auswählen und für diesen Stapel verwenden.","Choose a destination for this batch."));
+        folderLabel=Label("",16,muted);
+        folders=Box(T("Je Format einen Ordner anlegen","Create a folder for each format"),o.Folders,
+            T("Erstellt im Zielordner nur die gewählten Unterordner JPG, WebP und AVIF. Bei Namenskonflikten wird nummeriert. Beim Ersetzen nicht verfügbar.",
+              "Create only the selected JPG, WebP and AVIF folders. Name conflicts are numbered. Unavailable in replace mode."));
+        use=Box(Lang.T("Namenszusatz"),useTail,T("Hängt den Text vor der Dateiendung an. Gilt nur für diesen Stapel in der App.","Add text before the extension. Applies to this app batch only."),17);
+        suffix=Help(new TextBox{Text=tail,FontSize=17,Height=35,MaxLength=70},
+            T("Beispiel „-Web“ ergibt Foto-Web.jpg. Capture One verwendet den Namen aus dem Rezept.","For example, “-Web” creates Photo-Web.jpg. Capture One uses the recipe name."),Lang.T("Namenszusatz"));
+        for(int i=0;i<preview.Length;i++)preview[i]=Label("",18);
+        safety=Label("",17);
+        return Card(Stack(Row(42,FolderIcon(),Gap(14),Label(Lang.T("Speicherort"),28)),
+            Row(54,location,Gap(12),Flex(browse)),Row(29,Flex(folderLabel)),Row(44,folders),
+            Row(34,Flex(preview[0])),Row(34,Flex(preview[1])),Row(34,Flex(preview[2])),Line(),
+            Row(46,use,Gap(12),Flex(suffix)),Row(35,Glyph("\uEA18",20),Gap(10),Flex(safety))));
+    }
+    Border Sizing(Options o){
+        resize=Box(T("Bildgröße ändern","Resize images"),o.Resize,
+            T("Ein Zielmaß für jedes Bild berechnen. Ausgeschaltet bleibt die Originalgröße erhalten.","Apply a target length to each image. Turn off to keep original dimensions."),26);
+        resize.Style=(Style)FindResource("Switch");
+        axis=Menu(T("Kante","Edge"),new[]{Lang.T("Breite"),Lang.T("Höhe"),T("Längste Kante","Longest edge"),T("Kürzeste Kante","Shortest edge")},o.Axis,
+            T("Welche Seite soll das Pixelmaß erhalten? Die andere wird proportional berechnet.","Choose the side to measure. The other side is calculated proportionally."),210,
+            T("Die Breite nach Berücksichtigung der Ausrichtung festlegen.","Set width after applying image orientation."),
+            T("Die Höhe nach Berücksichtigung der Ausrichtung festlegen.","Set height after applying image orientation."),
+            T("Begrenzt die längere Seite bei Hoch- und Querformat auf dasselbe Maß.","Use the same long edge for portrait and landscape images."),
+            T("Gibt die kürzere Seite vor. Die lange Seite kann deutlich größer werden.","Set the short side. The longer side may be much larger."));
+        dimension=W(Help(new IntField(o.Size,1,Options.MaxSize),
+            T("Freies Maß in Pixeln. Größere Eingaben erweitern den Regler automatisch. Die technischen Bildgrenzen gelten für beide Seiten.",
+              "Enter an exact pixel count. Larger values extend the slider automatically. Image format limits apply to both sides."),Lang.T("Pixel")),107);
+        direction=Menu(Lang.T("Skalierung"),new[]{Lang.T("Nur verkleinern"),Lang.T("Nur vergrößern"),T("Beide Richtungen","Both directions")},o.Direction,
+            T("Legt fest, ob kleinere oder größere Originale unverändert bleiben.","Choose when images should keep their original size."),224,
+            T("Bilder kleiner als das Zielmaß bleiben unverändert.","Keep images smaller than the target unchanged."),
+            T("Bilder größer als das Zielmaß bleiben unverändert.","Keep images larger than the target unchanged."),
+            T("Das Zielmaß wird auch erreicht, wenn dafür vergrößert werden muss.","Always scale to the target, including upscaling."));
+        gamma=Box(Lang.T("Gammakorrektur"),o.Gamma,
+            T("Skaliert in linearem Licht für natürlichere Helligkeitsübergänge. Kann länger dauern.","Resize in linear light for more natural brightness transitions. Can take longer."));
+        maximum=W(Help(new IntField(o.SliderMax,1,Options.MaxSize),
+            T("Bevorzugtes Reglerende von 1 bis 65535 px. Ein größeres Zielmaß bleibt gültig und erweitert den Bereich, bis du ein kleineres Maß wählst.",
+              "Preferred end of the slider, from 1 to 65535 px. Larger dimensions extend the range until a smaller size is chosen."),T("Reglermaximum","Slider maximum")),91);
+        maximum.FontSize=18;maximum.Height=36;
+        range=Help(new Rail(dimension,1,Math.Max(o.Size,o.SliderMax),true),
+            T("Marken anklicken oder ziehen. Dazwischen frei wählen. Pfeiltasten ändern um 1 px, Bild auf und ab springen zur nächsten Marke.",
+              "Click a mark or drag freely between sizes. Arrows step by one pixel. Page Up and Page Down jump to a mark."),Lang.T("Pixel"));
+        maximum.Changed+=delegate{range.SetRange(Math.Max(maximum.Value,dimension.Value));};
+        dimension.Changed+=delegate{
+            if(!range.IsMouseCaptured)range.SetRange(Math.Max(maximum.Value,dimension.Value));
+        };
+        range.LostMouseCapture+=delegate{range.SetRange(Math.Max(maximum.Value,dimension.Value));};
+        measure=Label("",18);
+        return Card(Stack(Row(56,Flex(resize),axis,Gap(14),dimension,Gap(8),Label("px",20),Gap(21),direction),
+            range,Line(),Row(52,Glyph("\uE71B",23),Gap(12),Flex(measure),
+            Help(Label(T("Regler-Max.","Slider max"),17,muted),T("Ändert die Skala. Das Bildmaß steht oben.","Changes the scale. The image size is set above.")),Gap(10),maximum,Gap(7),Label("px",17,muted),Gap(38),gamma,Gap(31),
+            Help(Label("Lanczos-3",18),T("Der feste Skalierungsfilter erhält feine Strukturen und scharfe Kanten.","The built-in resampling filter retains fine details and sharp edges.")))));
+    }
+    FrameworkElement Actions(){
+        drop=W(Btn(T("＋  Bilder hinzufügen","＋  Add images"),Pick,
+            T("TIFF, JPG, PNG oder WebP wählen oder ins Fenster ziehen. Du kannst weitere Bilder hinzufügen, bevor du exportierst.",
+              "Select TIFF, JPG, PNG or WebP, or drop files into the window. You can add more before exporting."),22),360);
+        save=W(Btn(T("Vorgabe speichern","Save preset"),delegate{
+            Snapshot().Save();
+            feedback.Text=T("Vorgabe gespeichert. Für Capture One gilt die Bittiefe des TIFF-Rezepts.","Preset saved. Capture One uses the TIFF recipe depth.");
+        },T("Speichert Formate, Qualität, Größe, Zoom und Formatordner. Pfad, Namenszusatz und Ersetzen werden nicht gespeichert.",
+            "Save formats, quality, size, zoom and folder grouping. The path, suffix and replace permission are never saved."),20),284);
+        export=Btn("",delegate{Start(pending);},T("Verarbeitet die Auswahl mit den aktuellen Einstellungen. Die Vorgabe bleibt unverändert.",
+            "Export selected images using the current settings. The saved preset stays unchanged."),23);
+        export.Background=pink;export.Foreground=Brushes.Black;export.BorderBrush=pink;
+        export.Height=drop.Height=save.Height=62;
+        feedback=Label("",16,muted);
+        progress=Help(new ProgressBar{Minimum=0,Maximum=1,Height=4,Foreground=pink,BorderThickness=new Thickness(0),Background=Paint("#332A36")},
+            T("Anteil der bereits bearbeiteten Bilder.","Fraction of images processed so far."));
+        showFolder=Btn(Lang.T("Zielordner öffnen"),delegate{if(Directory.Exists(last))Process.Start("explorer.exe","\""+last+"\"");},
+            T("Öffnet den zuletzt verwendeten Zielordner im Explorer.","Open the most recent destination in Explorer."),16);
+        stop=Btn(Lang.T("Anhalten"),delegate{cancel=true;stop.IsEnabled=false;feedback.Text=Lang.T("Laufende Bilder werden noch abgeschlossen.");},
+            T("Schließt laufende Bilder ab und startet keine weiteren.","Finish images in progress and skip remaining files."),16);
+        showFolder.Height=stop.Height=33;Visible(stop,false);
+        return Stack(Row(67,drop,Gap(16),save,Gap(16),Flex(export)),Row(15,Flex(progress)),Row(40,Flex(feedback),Gap(8),stop,Gap(8),showFolder));
+    }
+    internal Options Snapshot(){
+        return new Options{Jpg=On(jpg),Web=On(web),Avif=On(avif),AvifQuality=avifNumber.Value,AvifDepth=avifDepth,
+            Bits=depth.SelectedIndex==1?16:8,Q=number.Value,WebQuality=webNumber.Value,Lossless=On(lossless),
+            Resize=On(resize),Axis=axis.SelectedIndex,Size=dimension.Value,Direction=direction.SelectedIndex,Gamma=On(gamma),
+            SliderMax=maximum.Value,Folders=On(folders),Zoom=percent};
+    }
+    string Tail{get{return On(use)?suffix.Text.Trim():"";}}
     void UpdateTarget(){
-        for(int j=0;j<3;j++){modes[j].BackColor=j==mode?(mode==2?danger:mint):field;modes[j].ForeColor=j==mode?ink:Color.White;modes[j].Enabled=!busy;}
-        browse.Visible=mode==1;folderLabel.ForeColor=mode==2?danger:light;
-        folderLabel.Text=mode==1?folder:mode==2?Lang.T("Originale werden erst nach Rückfrage und Prüfung aller Ausgaben ersetzt."):Lang.T("Kopien im Quellordner. Bei gleichen Namen wird nummeriert.");
-        avif.Enabled=depth.Enabled=language.Enabled=jpg.Enabled=web.Enabled=resize.Enabled=use.Enabled=browse.Enabled=!busy;
-        suffix.Enabled=!busy&&use.Checked;
-        bar.Enabled=number.Enabled=!busy&&jpg.Checked;
-        avifBar.Enabled=avifNumber.Enabled=!busy&&avif.Checked;
-        lossless.Enabled=!busy&&web.Checked;
-        webBar.Enabled=webNumber.Enabled=lossless.Enabled&&!lossless.Checked;
-        axis.Enabled=direction.Enabled=dimension.Enabled=gamma.Enabled=!busy&&resize.Checked;
-        measure.Text=!resize.Checked?Lang.T("Originalgröße beibehalten"):axis.SelectedIndex==0?Lang.T("Höhe wird proportional berechnet"):Lang.T("Breite wird proportional berechnet");
-        bool any=web.Checked||jpg.Checked||avif.Checked;
-        save.Enabled=drop.Enabled=any&&!busy;
-        preview.Text=any?String.Join(" + ",new[]{jpg.Checked?Lang.T("Foto")+Tail+".jpg":null,web.Checked?Lang.T("Foto")+Tail+".webp":null,avif.Checked?Lang.T("Foto")+Tail+".avif":null}.Where(x=>x!=null)):Lang.T("Mindestens ein Format auswählen");
-        Text="JPEGli "+Version+" · Windows"+(pending.Length>0?" · "+pending.Length+Lang.T(" ausgewählt"):"");
-        clear.Visible=!busy&&pending.Length>0;
-        drop.Text=pending.Length==0?Lang.T("↓   Bilder hier ablegen oder auswählen"):(Lang.English?"Export "+pending.Length+(pending.Length==1?" image":" images"):pending.Length+" Bild"+(pending.Length==1?"":"er")+" exportieren")+(any?"   →   "+Snapshot().Formats:"");
+        if(building)return;
+        foreach(var c in edit)c.IsEnabled=!busy;
+        bool split=On(folders),any=On(jpg)||On(web)||On(avif);
+        folders.IsEnabled=mode!=2;
+        folderLabel.Text=mode==1?folder:mode==2?T("Nur mit Sicherung fortfahren.","Back up originals before continuing."):
+            T("Kopien im jeweiligen Quellordner","Copies in each source folder");
+        Help(folderLabel,folderLabel.Text);
+        safety.Text=mode==2?T("Ersetzen erst nach Rückfrage","Confirmation required before replacing"):
+            T("Originale bleiben erhalten","Originals are preserved");
+        safety.Foreground=mode==2?Brushes.Orange:Brushes.White;
+        Help(safety,mode==2?T("Die Originale werden nach Prüfung der Ergebnisse entfernt.","Originals are removed after the outputs pass verification."):
+            T("Gleiche Dateinamen werden automatisch nummeriert.","Conflicting names are numbered automatically."));
+        suffix.IsEnabled=On(use);
+        bar.IsEnabled=number.IsEnabled=On(jpg);lossless.IsEnabled=On(web);
+        webBar.IsEnabled=webNumber.IsEnabled=On(web)&&!On(lossless);
+        avifBar.IsEnabled=avifNumber.IsEnabled=eight.IsEnabled=ten.IsEnabled=On(avif);
+        foreach(var b in new[]{eight,ten}){
+            bool selected=(b==eight)==(avifDepth==8);
+            b.Background=selected?pink:card;b.Foreground=selected?Brushes.Black:Brushes.White;b.BorderBrush=selected?pink:edge;
+            AutomationProperties.SetItemStatus(b,selected?T("Ausgewählt","Selected"):"");
+        }
+        axis.IsEnabled=direction.IsEnabled=dimension.IsEnabled=gamma.IsEnabled=range.IsEnabled=On(resize);
+        measure.Text=On(resize)?T("Proportionen beibehalten","Preserve aspect ratio"):Lang.T("Originalgröße beibehalten");
+        string file=pending.Length>0?Path.GetFileNameWithoutExtension(pending[0]):Lang.T("Foto");
+        string[] labels={"JPG","WebP","AVIF"};bool[] enabled={On(jpg),On(web),On(avif)};
+        int k=0;
+        for(int i=0;i<3;i++)if(enabled[i]){
+            string name=file+Tail+"."+labels[i].ToLowerInvariant();
+            var p=preview[k++];p.Inlines.Clear();
+            if(split){
+                p.Inlines.Add(new System.Windows.Documents.Run("  └   "+labels[i]+"  /  "){Foreground=pink});
+            }
+            p.Inlines.Add(name);
+            Help(p,T("Vorschau der ersten Datei. Bei Namenskonflikten wird nummeriert.","Preview of the first file. Name conflicts are numbered.")+"\n"+p.Text);
+        }
+        if(!any)preview[k++].Text=Lang.T("Mindestens ein Format auswählen");
+        while(k<3){preview[k].Text="";preview[k++].ToolTip=null;}
+        save.IsEnabled=!busy&&any;
+        export.IsEnabled=!busy&&any&&pending.Length>0;
+        Visible(clear,!busy&&pending.Length>0);
+        int n=pending.Length;
+        string count=n+(Lang.English?(n==1?" image":" images"):(n==1?" Bild":" Bilder"));
+        selection.Text=n==0?T("Keine Bilder ausgewählt","No images selected"):count+T(" ausgewählt"," selected");
+        Help(selection,T("Du kannst weitere Bilder hinzufügen oder die Auswahl leeren.","Add more images or clear the current selection."));
+        export.Content=(busy?T("Export läuft …","Exporting…"):n==0?T("Bilder exportieren","Export images"):
+            Lang.English?"Export "+count:count+" exportieren")+"   →";
+        AutomationProperties.SetName(export,export.Content.ToString());
+        Title="JPEGli "+Version+" · Windows";
     }
-    internal bool Busy {get{return busy;}}
+    internal bool Busy{get{return busy;}}
     internal void Queue(string[] paths){
         pending=paths.Where(Jpegli.Supported).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         feedback.Text=pending.Length==0?Lang.T("Bereit für TIFF, JPG, PNG und WebP."):Lang.T("Auswahl   ·   ")+Path.GetFileName(pending[0])+(pending.Length>1?Lang.T(" und ")+(pending.Length-1)+Lang.T(" weitere"):"");
         UpdateTarget();
     }
-    bool ChooseFolder(){using(var d=new FolderBrowserDialog{Description=Lang.T("Zielordner für die komprimierten Bilder"),SelectedPath=folder}){
-        if(d.ShowDialog(this)!=DialogResult.OK)return false;folder=d.SelectedPath;return true;}}
+    bool ChooseFolder(){
+        using(var d=new System.Windows.Forms.FolderBrowserDialog{Description=Lang.T("Zielordner für die komprimierten Bilder"),SelectedPath=folder}){
+            if(d.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return false;folder=d.SelectedPath;return true;
+        }
+    }
     void Pick(){
-        if(pending.Length>0){Start(pending);return;}
-        using(var d=new OpenFileDialog{Multiselect=true,Filter=Lang.T("Bilder|*.tif;*.tiff;*.jpg;*.jpeg;*.png;*.webp"),Title=Lang.T("Bilder zur Kompression auswählen")}){
-            if(d.ShowDialog(this)==DialogResult.OK)Start(d.FileNames);}
+        var d=new OpenFileDialog{Multiselect=true,Filter=Lang.T("Bilder|*.tif;*.tiff;*.jpg;*.jpeg;*.png;*.webp"),Title=Lang.T("Bilder zur Kompression auswählen")};
+        if(d.ShowDialog(this)==true)Queue(pending.Concat(d.FileNames).ToArray());
     }
     static string SizeText(long n){return n<1048576?(n/1024.0).ToString("0.#")+" KB":(n/1048576.0).ToString("0.#")+" MB";}
     public async void Start(string[] paths) {
@@ -263,10 +410,10 @@ class Desktop:Form {
                     MessageBox.Show(this,Lang.T("Zielname bereits belegt. Bitte den Zusatz ändern oder Kopien erstellen.\n")+target,Lang.T("Kein Bild verändert"));return;
                 }
             }
-            if(MessageBox.Show(this,(Lang.English?"Replace "+files.Length+" original(s) with "+o.Formats+"?\n\n":files.Length+" Original(e) durch "+o.Formats+" ersetzen?\n\n")+Path.GetFileName(files[0])+" → "+String.Join(" + ",Jpegli.Targets(files[0],o,null,tail,true).Select(Path.GetFileName))+Lang.T("\n\nDie Originale werden nach Prüfung der Ergebnisse in den Papierkorb verschoben. Je nach Windows-Einstellungen kann dies endgültig sein. Bildgröße, Details, Ebenen und Bittiefe können verloren gehen. JPG ersetzt Transparenz durch Weiß. Nur mit Sicherung fortfahren."),Lang.T("Originale ersetzen"),MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(MessageBox.Show(this,(Lang.English?"Replace "+files.Length+" original(s) with "+o.Formats+"?\n\n":files.Length+" Original(e) durch "+o.Formats+" ersetzen?\n\n")+Path.GetFileName(files[0])+" → "+String.Join(" + ",Jpegli.Targets(files[0],o,null,tail,true).Select(Path.GetFileName))+Lang.T("\n\nDie Originale werden nach Prüfung der Ergebnisse in den Papierkorb verschoben. Je nach Windows-Einstellungen kann dies endgültig sein. Bildgröße, Details, Ebenen und Bittiefe können verloren gehen. JPG ersetzt Transparenz durch Weiß. Nur mit Sicherung fortfahren."),Lang.T("Originale ersetzen"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         }
-        pending=new string[0];busy=true;cancel=false;stop.Visible=stop.Enabled=true;UpdateTarget();
-        progress.Maximum=files.Length;progress.Value=0;feedback.Text=Lang.T("JPEGli startet …");showFolder.Enabled=false;
+        pending=new string[0];busy=true;cancel=false;stop.IsEnabled=true;Visible(stop,true);UpdateTarget();
+        progress.Maximum=files.Length;progress.Value=0;feedback.Text=Lang.T("JPEGli startet …");showFolder.IsEnabled=false;
         int done=0,errors=0;long before=0,after=0;last="";object sync=new object();
         var elapsed=Stopwatch.StartNew();
         try{
@@ -276,18 +423,17 @@ class Desktop:Form {
                     long n=new FileInfo(path).Length;
                     var results=Jpegli.ProcessFile(path,o,folderOut,tail,replace,false,false);
                     long bytes=results.Sum(result=>new FileInfo(result).Length);
-                    lock(sync){last=Path.GetDirectoryName(results[0]);before+=n;after+=bytes;}
+                    lock(sync){last=Path.GetDirectoryName(results[0]);if(o.Folders)last=Path.GetDirectoryName(last);before+=n;after+=bytes;}
                 }catch(Exception e){Interlocked.Increment(ref errors);Jpegli.Log(Lang.T("FEHLER ")+path+"  "+e.Message);}
                 int count=Interlocked.Increment(ref done);
-                BeginInvoke((Action)delegate{progress.Value=Math.Max(progress.Value,count);if(!cancel)feedback.Text=progress.Value+" / "+files.Length+"   ·   "+(progress.Value/Math.Max(.01,elapsed.Elapsed.TotalSeconds)).ToString("0.0")+Lang.T(" Bilder/s   ·   ")+Path.GetFileName(path);});
+                Dispatcher.BeginInvoke((Action)delegate{progress.Value=Math.Max(progress.Value,count);if(!cancel)feedback.Text=progress.Value+" / "+files.Length+"   ·   "+(progress.Value/Math.Max(.01,elapsed.Elapsed.TotalSeconds)).ToString("0.0")+Lang.T(" Bilder/s   ·   ")+Path.GetFileName(path);});
             }));
             elapsed.Stop();
             feedback.Text=(cancel?Lang.T("Gestoppt   ·   "):"")+(done-errors)+" / "+files.Length+Lang.T(" fertig   ·   ")+elapsed.Elapsed.TotalSeconds.ToString("0.0")+" s   ·   "+SizeText(before)+" → "+SizeText(after)+(errors>0?"   ·   "+errors+Lang.T(" Fehler, siehe Protokoll"):"")+(paths.Length>files.Length?"   ·   "+(paths.Length-files.Length)+Lang.T(" ignoriert"):"");
         }catch(Exception e){feedback.Text=e.Message;}
         finally{
-            busy=false;stop.Visible=false;drop.Enabled=true;showFolder.Enabled=Directory.Exists(last);
+            busy=false;Visible(stop,false);showFolder.IsEnabled=Directory.Exists(last);
             UpdateTarget();
         }
     }
 }
-
