@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#define JPEGLI_CODEC_INTERNAL
 #include "Codec.h"
 #include <Accelerate/Accelerate.h>
 #include <webp/encode.h>
@@ -70,26 +71,55 @@ static inline float interpolate16(const float *table,float x) {
     return table[index]+(position-index)*(table[index+1]-table[index]);
 }
 
-// vImage's default kernel is Lanczos-3. The high quality flag would switch
-// to Lanczos-5. We parallelize across photos instead of also tiling each one.
-int resizeRGBA(const uint8_t *src,int w,int h,uint8_t *dst,int dw,int dh,int gamma) {
-    vImage_Buffer in={(void *)src,h,w,4u*w},out={dst,dh,dw,4u*dw};
-    if (!gamma) return (int)vImageScale_ARGB8888(&in,&out,NULL,kvImageDoNotTile);
-    // Linear-light resampling in float avoids an 8-bit linear intermediate.
-    // Tables cover both directions, including partially transparent edges.
-    pthread_once(&gamma8Once,initGamma8);
-    size_t n=(size_t)w*h, m=(size_t)dw*dh;
-    float *a=malloc(n*4*sizeof(float)), *b=malloc(m*4*sizeof(float));
-    if(!a||!b){free(a);free(b);return -1;}
+// The same reference conversion generates all opaque lookup entries, verifies
+// the Metal result and handles arbitrary premultiplied pixels on the CPU.
+static void prepare8(const uint8_t *src,size_t n,float *a) {
     for(size_t i=0;i<4*n;i+=4){
         float alpha=src[i+3]/255.f;
         float scale=src[i+3]?(float)steps8/src[i+3]:0;
         for(int j=0;j<3;j++)a[i+j]=linear8[(int)fminf(steps8,src[i+j]*scale+.5f)]*alpha;
         a[i+3]=alpha;
     }
+}
+void prepareCPU(const uint8_t *input,size_t n,enum Transfer kind,float *a) {
+    if(kind==Linear8){prepare8(input,n,a);return;}
+    const uint16_t *src=(const uint16_t *)input;
+    for(size_t i=0;i<4*n;i+=4){
+        float alpha=src[i+3]/65535.f;
+        for(int c=0;c<3;c++){
+            float v=src[i+c]/65535.f;
+            a[i+c]=(kind==Linear16 && alpha>0)?interpolate16(linear16,clamp(v/alpha))*alpha:v;
+        }
+        a[i+3]=alpha;
+    }
+}
+
+static int scaleFloat(const uint8_t *src,int w,int h,float *b,int dw,int dh,
+                      enum Transfer kind,int mode) {
+    size_t n=(size_t)w*h;
+    float *a=NULL;
+    void *owner=mode==2?NULL:prepareMetal(src,n,kind,mode,&a);
+    if(!owner){
+        a=malloc(n*4*sizeof(float));
+        if(!a)return -1;
+        prepareCPU(src,n,kind,a);
+    }
     vImage_Buffer fin={a,h,w,16u*w},fout={b,dh,dw,16u*dw};
     int err=(int)vImageScale_ARGBFFFF(&fin,&fout,NULL,kvImageDoNotTile);
-    free(a);
+    if(owner)releaseMetal(owner);else free(a);
+    return err;
+}
+
+// vImage's default kernel is Lanczos-3. The high quality flag would switch
+// to Lanczos-5. We parallelize across photos instead of also tiling each one.
+int resizeRGBA(const uint8_t *src,int w,int h,uint8_t *dst,int dw,int dh,int gamma,int mode) {
+    vImage_Buffer in={(void *)src,h,w,4u*w},out={dst,dh,dw,4u*dw};
+    if (!gamma) return (int)vImageScale_ARGB8888(&in,&out,NULL,kvImageDoNotTile);
+    pthread_once(&gamma8Once,initGamma8);
+    size_t m=(size_t)dw*dh;
+    float *b=malloc(m*4*sizeof(float));
+    if(!b)return -1;
+    int err=scaleFloat(src,w,h,b,dw,dh,Linear8,mode);
     if(!err)for(size_t i=0;i<4*m;i+=4){
         float alpha=clamp(b[i+3])*255.f;
         float scale=b[i+3]>0?1.f/b[i+3]:0;
@@ -117,24 +147,13 @@ void flattenWhite16(const uint8_t *input,uint8_t *out,size_t count) {
         }
     }
 }
-int resizeRGBA16(const uint8_t *input,int w,int h,uint8_t *output,int dw,int dh,int gamma) {
-    const uint16_t *src=(const uint16_t *)input;
+int resizeRGBA16(const uint8_t *input,int w,int h,uint8_t *output,int dw,int dh,int gamma,int mode) {
     uint16_t *dst=(uint16_t *)output;
-    size_t n=(size_t)w*h, m=(size_t)dw*dh;
-    float *a=malloc(n*4*sizeof(float)), *b=malloc(m*4*sizeof(float));
-    if(!a||!b){free(a);free(b);return -1;}
+    size_t m=(size_t)dw*dh;
+    float *b=malloc(m*4*sizeof(float));
+    if(!b)return -1;
     if(gamma)pthread_once(&gamma16Once,initGamma16);
-    for(size_t i=0;i<4*n;i+=4){
-        float alpha=src[i+3]/65535.f;
-        for(int c=0;c<3;c++){
-            float v=src[i+c]/65535.f;
-            a[i+c]=(gamma && alpha>0)?interpolate16(linear16,clamp(v/alpha))*alpha:v;
-        }
-        a[i+3]=alpha;
-    }
-    vImage_Buffer in={a,h,w,16u*w},out={b,dh,dw,16u*dw};
-    int err=(int)vImageScale_ARGBFFFF(&in,&out,NULL,kvImageDoNotTile);
-    free(a);
+    int err=scaleFloat(input,w,h,b,dw,dh,gamma?Linear16:Normalize16,mode);
     if(!err)for(size_t i=0;i<4*m;i+=4){
         float alpha=clamp(b[i+3])*65535.f;
         for(int c=0;c<3;c++){

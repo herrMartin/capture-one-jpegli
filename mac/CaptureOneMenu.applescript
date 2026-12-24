@@ -6,9 +6,11 @@ on run
 		repeat
 			set savedValues to paragraphs of (my presetCommand(executablePath, {"--preset-read"}))
 			set useEnglish to item 1 of savedValues is "en"
-			set settingKeys to {"formats", "jpegQuality", "webQuality", "lossless", "avifQuality", "avifDepth", "resize", "axis", "size", "direction", "gamma", "formatFolders", "sliderLimit"}
-			set germanLabels to {"Ausgabeformate", "JPG-Qualität", "WebP-Qualität", "WebP verlustfrei", "AVIF-Qualität", "AVIF-Bittiefe", "Bildgröße ändern", "Zielkante", "Zielgröße (px)", "Skaliermodus", "Gammakorrektur", "Ordner je Format", "Schieber-Obergrenze (px)"}
-			set englishLabels to {"Output formats", "JPG quality", "WebP quality", "Lossless WebP", "AVIF quality", "AVIF bit depth", "Resize images", "Target edge", "Target size (px)", "Resize direction", "Gamma correction", "Folders by format", "Slider upper limit (px)"}
+			set settingKeys to {"formats", "jpegQuality", "webQuality", "lossless", "avifQuality", "avifDepth", "resize", "axis", "size", "direction", "gamma", "formatFolders", "sliderLimit", "gpuMode"}
+			-- The script can be updated separately from JPEGli 1.4.
+			if (count of savedValues) is 14 then set settingKeys to items 1 thru 13 of settingKeys
+			set germanLabels to {"Ausgabeformate", "JPG-Qualität", "WebP-Qualität", "WebP verlustfrei", "AVIF-Qualität", "AVIF-Bittiefe", "Bildgröße ändern", "Zielkante", "Zielgröße (px)", "Skaliermodus", "Gammakorrektur", "Ordner je Format", "Schieber-Obergrenze (px)", "GPU-Beschleunigung"}
+			set englishLabels to {"Output formats", "JPG quality", "WebP quality", "Lossless WebP", "AVIF quality", "AVIF bit depth", "Resize images", "Target edge", "Target size (px)", "Resize direction", "Gamma correction", "Folders by format", "Slider upper limit (px)", "GPU acceleration"}
 			set fieldLabels to my localText(germanLabels, englishLabels, useEnglish)
 			set menuItems to {}
 			repeat with fieldIndex from 1 to count of settingKeys
@@ -80,6 +82,8 @@ on fieldOptions(fieldIndex, useEnglish)
 		return {my localText({"Breite", "Höhe", "Längste Kante", "Kürzeste Kante"}, {"Width", "Height", "Long edge", "Short edge"}, useEnglish), {0, 1, 2, 3}}
 	else if fieldIndex is 10 then
 		return {my localText({"Nur verkleinern", "Nur vergrößern", "In beide Richtungen"}, {"Reduce only", "Enlarge only", "In both directions"}, useEnglish), {0, 1, 2}}
+	else if fieldIndex is 14 then
+		return {my localText({"Automatisch", "GPU bevorzugen", "Nur CPU"}, {"Auto", "Prefer GPU", "CPU only"}, useEnglish), {0, 1, 2}}
 	end if
 	return {{}, {}}
 end fieldOptions
@@ -118,6 +122,7 @@ on showEditor(fieldIndex, fieldLabel, savedNumber, useEnglish)
 		set currentOption to my currentLabel(fieldIndex, savedNumber, useEnglish)
 		set promptText to fieldLabel
 		if fieldIndex is 6 then set promptText to promptText & return & (my localText("8-Bit-Quellen bleiben bei 8 Bit.", "8-bit sources stay at 8 bits.", useEnglish))
+		if fieldIndex is 14 then set promptText to promptText & return & (my localText("Automatisch nutzt Metal beim Skalieren, wenn es schneller ist. Die CPU übernimmt bei Bedarf und kodiert AVIF immer in 4:4:4.", "Auto uses Metal for faster resize steps. The CPU takes over when needed and always encodes AVIF in 4:4:4.", useEnglish))
 		set pickedOption to choose from list optionLabels with title "JPEGli" with prompt promptText default items {currentOption} OK button name saveLabel cancel button name cancelLabel
 		if pickedOption is false then return missing value
 		set optionIndex to my indexOf(item 1 of pickedOption, optionLabels)

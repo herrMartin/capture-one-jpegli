@@ -377,7 +377,7 @@ struct MainView:View {
                            tr("Exportiert WebP mit Transparenz. Verlustfreier Export lässt sich in den Einstellungen aktivieren.","Export WebP with transparency. You can enable lossless export in Settings."),lossless:model.options.lossless)
                 Divider()
                 qualityRow("AVIF",$model.options.avif,$model.options.avifQuality,0,
-                           tr("Exportiert AVIF in 4:4:4 mit Transparenz und wählbarer Bittiefe für tiefere Quellen.","Export AVIF in 4:4:4 with transparency and selectable bit depth for deeper sources."))
+                           tr("Die CPU kodiert AVIF immer in 4:4:4 mit Transparenz. Bei Quellen über 8 Bit ist die Bittiefe wählbar.","The CPU always encodes AVIF in 4:4:4 with transparency. Choose the output bit depth for sources above 8 bits."))
                 Divider()
                 HStack(spacing:10*scale) {
                     Text(tr("AVIF-Bittiefe","AVIF bit depth")).font(.system(size:18*scale,weight:.bold)).fixedSize()
@@ -503,8 +503,12 @@ struct MainView:View {
                     .disabled(!model.options.resize).opacity(model.options.resize ? 1:0.53)
                 Divider()
                 ViewThatFits(in:.horizontal) {
-                    HStack(spacing:12*scale) {proportions;Spacer(minLength:10);gammaControls}
-                    VStack(alignment:.leading,spacing:8*scale) {proportions;gammaControls}
+                    HStack(spacing:12*scale) {proportions;Spacer();gpuControls;Spacer();gammaControls}
+                    VStack(alignment:.leading,spacing:10*scale) {
+                        HStack {proportions;Spacer();gammaControls}
+                        gpuControls
+                    }
+                    VStack(alignment:.leading,spacing:10*scale) {proportions;gammaControls;gpuMenu;gpuDevice}
                 }
             }
         }
@@ -526,6 +530,35 @@ struct MainView:View {
             Text("Lanczos-3").fontWeight(.semibold)
                 .help(tr("Filter für die proportionale Neuberechnung der Bildpixel.","Filter used to resample image pixels proportionally."))
         }.fixedSize()
+    }
+
+    private var gpuOptions:[(String,String)] {
+        [(tr("Automatisch","Auto"),tr("Nutzt Metal, wenn die GPU bei gleichem Ergebnis schneller ist.","Uses Metal when the GPU is faster with identical results.")),
+         (tr("GPU bevorzugen","Prefer GPU"),tr("Nutzt Metal bei identischem Ergebnis auch ohne Zeitvorteil. Sonst übernimmt die CPU.","Uses Metal for identical results even without a speed gain. Otherwise the CPU takes over.")),
+         (tr("Nur CPU","CPU only"),tr("Verarbeitet alle Schritte ohne Metal.","Processes every step without Metal."))]
+    }
+    private var gpuLabel:String {
+        let name=gpuOptions[model.options.gpuMode].0
+        return model.options.gpuMode==0 ? "GPU · "+name:name
+    }
+    private var gpuHint:String {
+        gpuOptions[model.options.gpuMode].1+tr(" Metal unterstützt die Skalierung von Bildern ohne Transparenz bei 16 Bit oder mit Gammakorrektur. Die CPU kodiert AVIF immer in 4:4:4."," Metal assists resizing opaque images at 16 bits or with gamma correction. The CPU always encodes AVIF in 4:4:4.")
+    }
+    private var gpuMenu:some View {
+        menu(gpuLabel,gpuOptions,$model.options.gpuMode,gpuHint,symbol:"cpu")
+            .accessibilityLabel(tr("GPU-Beschleunigung","GPU acceleration"))
+            .accessibilityValue(gpuLabel)
+    }
+    private var gpuDevice:some View {
+        let description:String
+        if model.options.gpuMode==2 {description=tr("Metal aus","Metal off")}
+        else if let device=metalDeviceName() {description="Metal · "+String(cString:device)}
+        else {description=tr("Kein Metal · CPU","Metal unavailable · CPU")}
+        return Text(description).font(.system(size:13*scale)).foregroundStyle(secondaryText)
+            .lineLimit(1).help(gpuHint)
+    }
+    private var gpuControls:some View {
+        HStack(spacing:9*scale) {gpuMenu;gpuDevice}.fixedSize()
     }
 
     private var settings:some View {
@@ -607,7 +640,7 @@ struct MainView:View {
         }
         .buttonStyle(ControlStyle()).keyboardShortcut("s")
         .disabled(model.busy || !model.enabled || (model.options.resize && !sizeValid))
-        .help(tr("Speichert Format-, Größen- und Schiebereinstellungen für JPEGli und Capture One.","Saves format, size, and slider settings for JPEGli and Capture One."))
+        .help(tr("Speichert Formate, Bildgröße, GPU-Modus und Schiebergrenze für JPEGli und Capture One.","Saves formats, image size, GPU mode and slider limit for JPEGli and Capture One."))
     }
     private var exportButton:some View {
         let count=model.selection.count
@@ -650,6 +683,7 @@ struct MainView:View {
                 VStack(alignment:.leading,spacing:10) {
                     Text("Capture One   ·   "+model.options.title).font(.headline)
                     Text(tr("Temporäre TIFFs aus ","Temporary TIFFs from ")+stage).foregroundStyle(secondaryText)
+                    HStack {Text(gpuLabel).fontWeight(.semibold);gpuDevice}.help(gpuHint)
                     status
                 }
             }

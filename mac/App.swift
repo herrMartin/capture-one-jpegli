@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import Darwin
 
 let project=URL(string:"https://github.com/herrMartin/capture-one-jpegli")!
-let version=(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.4.0")+" Beta 1"
+let version=(Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.5.0")+" Beta 1"
 let accent=Color(red:1,green:0.06,blue:0.45)
 let types:[UTType]=[.jpeg,.tiff,.png,.webP]
 
@@ -155,6 +155,8 @@ final class Model: ObservableObject {
         selection=[];batch=current;busy=true;stopping=false;progress=0;last=nil
         status=tr("Starte \(files.count) Bilder …","Starting \(files.count) images …")
         let start=ProcessInfo.processInfo.systemUptime
+        // A batch can use multiple resize passes per file at different depths.
+        let metalStart=metalResizeCount()
         DispatchQueue.global(qos:.userInitiated).async {
             current.run(files,job){count,name in
                 let seconds=max(0.01,ProcessInfo.processInfo.systemUptime-start)
@@ -168,7 +170,10 @@ final class Model: ObservableObject {
             let t=String(format:"%.1f",ProcessInfo.processInfo.systemUptime-start)
             let bytes=ByteCountFormatter()
             let n=current.count-current.errors.count
-            let summary=(current.cancelled ? tr("Gestoppt  ·  ","Stopped  ·  "):"")+tr("\(n) / \(files.count) fertig  ·  \(t) s  ·  ","\(n) / \(files.count) complete  ·  \(t) s  ·  ")+bytes.string(fromByteCount:current.bytesIn)+" → "+bytes.string(fromByteCount:current.bytesOut)
+            let passes=metalResizeCount()-metalStart
+            let usage=job.settings.resize ? tr("  ·  GPU-Durchläufe \(passes)","  ·  GPU passes \(passes)"):""
+            let sizes=bytes.string(fromByteCount:current.bytesIn)+" → "+bytes.string(fromByteCount:current.bytesOut)
+            let summary=(current.cancelled ? tr("Gestoppt  ·  ","Stopped  ·  "):"")+tr("\(n) / \(files.count) fertig  ·  \(t) s  ·  ","\(n) / \(files.count) complete  ·  \(t) s  ·  ")+sizes+usage
             Log.append(job.settings.title+"   "+summary+"\n"+current.errors.joined(separator:"\n"))
             DispatchQueue.main.async {
                 self.status=summary+(current.errors.isEmpty ? "":tr("\n\(current.errors.count) Fehler  ·  ","\n\(current.errors.count) errors  ·  ")+current.errors[0])
@@ -214,10 +219,10 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         w.appearance=NSAppearance(named:.darkAqua)
         if !bridge {w.titleVisibility = .hidden}
         w.isReleasedWhenClosed=false
-        w.contentMinSize=bridge ? NSSize(width:480,height:275):NSSize(width:600,height:530)
+        w.contentMinSize=bridge ? NSSize(width:480,height:305):NSSize(width:600,height:530)
         let available=NSScreen.main?.visibleFrame.size ?? NSSize(width:1180,height:890)
         let size=NSSize(width:min(1180,available.width-28),height:min(840,available.height-54))
-        w.setContentSize(bridge ? NSSize(width:540,height:290):size)
+        w.setContentSize(bridge ? NSSize(width:540,height:320):size)
         w.center();w.setFrameAutosaveName(bridge ? "JPEGliExport14":"JPEGliMain14")
         w.delegate=self
         window=w

@@ -6,7 +6,8 @@ bash prepare.sh
 cd build
 export MACOSX_DEPLOYMENT_TARGET=13.0
 old="old/JPEGli Setup.app/Contents/Resources/JPEGli.app/Contents"
-common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h ../Language.swift ../Engine.swift ../Preset.swift Codec.o webp-build/libwebp.a webp-build/libsharpyuv.a -framework Accelerate)
+clang -fobjc-arc -O3 -Wall -Werror -c ../MetalEngine.m -o MetalEngine.o
+common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h ../Language.swift ../Engine.swift ../Preset.swift Codec.o MetalEngine.o webp-build/libwebp.a webp-build/libsharpyuv.a -framework Accelerate -framework Metal -framework Foundation)
 bundle(){
   local path="$1/Contents" id="$2" name="$3" doctypes="" services=""
   mkdir -p "$path/MacOS" "$path/Resources"
@@ -33,8 +34,8 @@ bundle(){
 <key>CFBundleName</key><string>$name</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>JPEGli</string>
-<key>CFBundleVersion</key><string>1401</string>
-<key>CFBundleShortVersionString</key><string>1.4.0</string>
+<key>CFBundleVersion</key><string>1501</string>
+<key>CFBundleShortVersionString</key><string>1.5.0</string>
 <key>CFBundleIconFile</key><string>JPEGli</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 $doctypes
@@ -94,12 +95,13 @@ SWIFT
   ditto "$setup/Contents/Resources/JPEGli.app" Checks.app
   tools=Checks.app/Contents/MacOS
   swiftc -swift-version 5 -O main.swift -o "$tools/Baseline"
-  swiftc "${common[@]}" -D TESTS ../App.swift ../Interface.swift ../Checks.swift -o "$tools/JPEGli"
+  swiftc "${common[@]}" -D TESTS ../App.swift ../Interface.swift ../MetalChecks.swift ../Checks.swift -o "$tools/JPEGli"
   codesign --force --deep --sign - Checks.app
   report=$("$setup/Contents/Resources/JPEGli.app/Contents/MacOS/JPEGli" --preset-read)
-  test "$(printf '%s\n' "$report" | wc -l | tr -d ' ')" = 14
+  test "$(printf '%s\n' "$report" | wc -l | tr -d ' ')" = 15
+  printf '%s\n' "$report" | tail -n 1 | grep -Eq '^[012]$'
   "$tools/JPEGli"
 fi
-ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.4.0.zip
-shasum -a 256 JPEGli-Apple-Silicon-1.4.0.zip
+ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.5.0.zip
+shasum -a 256 JPEGli-Apple-Silicon-1.5.0.zip
 

@@ -30,13 +30,16 @@ enum ResizeScale {
 struct Settings: Codable {
     // Optional backing fields keep previously saved options2 records decodable.
     private var depth:Int?, avifEnabled:Bool?, qualityAVIF:Int?
-    private var outputDepthAVIF:Int?, useFormatFolders:Bool?, resizeSliderLimit:Int?
+    private var outputDepthAVIF:Int?, useFormatFolders:Bool?, resizeSliderLimit:Int?, resizeGPU:Int?
     var bits:Int {get{depth ?? 16} set{depth=newValue}}
     var avif:Bool {get{avifEnabled ?? false} set{avifEnabled=newValue}}
     var avifQuality:Int {get{qualityAVIF ?? 80} set{qualityAVIF=newValue}}
     var avifDepth:Int {get{outputDepthAVIF ?? 10} set{outputDepthAVIF=newValue}}
     var formatFolders:Bool {get{useFormatFolders ?? false} set{useFormatFolders=newValue}}
     var sliderLimit:Int {get{resizeSliderLimit ?? ResizeScale.defaultLimit} set{resizeSliderLimit=newValue}}
+    // Keep these values in sync with Codec.h and the Capture One menu.
+    // Older presets default to automatic selection.
+    var gpuMode:Int {get{resizeGPU ?? 0} set{resizeGPU=newValue}}
     var sliderUpper:Int {max(sliderLimit,size)}
     var jpg=true, web=false, lossless=false, resize=false, gamma=false
     var jpegQuality=90, webQuality=72, size=1080, axis=0, direction=0
@@ -45,7 +48,10 @@ struct Settings: Codable {
     var title:String { formats.map(Self.formatLabel).joined(separator:" + ") }
     static func load(from store:UserDefaults=defaults) -> Settings {
         store.synchronize()
-        if let d=store.data(forKey:"options2"), let s=try? JSONDecoder().decode(Self.self,from:d) {return s}
+        if let d=store.data(forKey:"options2"), var s=try? JSONDecoder().decode(Self.self,from:d) {
+            if !(0...2).contains(s.gpuMode) {s.gpuMode=0}
+            return s
+        }
         var s=Settings()
         let old=store.integer(forKey:"quality")
         if (1...100).contains(old){s.jpegQuality=old}
@@ -53,6 +59,7 @@ struct Settings: Codable {
     }
     func validate() throws {
         guard jpg || web || avif else { throw Problem(tr("Wähle mindestens ein Ausgabeformat.","Select at least one output format.")) }
+        guard (0...2).contains(gpuMode) else {throw Problem(tr("Ungültiger GPU-Modus.","Invalid GPU mode."))}
         guard (bits==8 || bits==16), (avifDepth==8 || avifDepth==10), (0...100).contains(avifQuality),
               (1...100).contains(jpegQuality), (0...100).contains(webQuality),
               (1...ResizeScale.maximum).contains(size), (1...ResizeScale.maximum).contains(sliderLimit),
@@ -111,7 +118,7 @@ final class Pixels {
         raw=ptr.assumingMemoryBound(to:UInt8.self)
     }
     deinit {free(raw)}
-    static func read(_ source:CGImageSource,_ w:Int,_ h:Int,_ tw:Int,_ th:Int,_ gamma:Bool,_ allow16:Bool=true) throws -> Pixels {
+    static func read(_ source:CGImageSource,_ w:Int,_ h:Int,_ tw:Int,_ th:Int,_ gamma:Bool,_ allow16:Bool=true,gpuMode:Int=0) throws -> Pixels {
         guard let image=CGImageSourceCreateImageAtIndex(source,0,[kCGImageSourceShouldCache:false] as CFDictionary),
               let space=image.colorSpace, image.width==w,image.height==h,
               space.model == .rgb || space.model == .indexed || space.model == .monochrome
@@ -128,8 +135,8 @@ final class Pixels {
         if w==tw && h==th {return rgba}
         let result=try Pixels(tw,th,wide,rgb,sourceBits:image.bitsPerComponent)
         let status = wide
-            ? resizeRGBA16(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0)
-            : resizeRGBA(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0)
+            ? resizeRGBA16(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0,Int32(gpuMode))
+            : resizeRGBA(rgba.raw,Int32(w),Int32(h),result.raw,Int32(tw),Int32(th),gamma ? 1:0,Int32(gpuMode))
         guard status==0
         else {throw Problem(tr("Skalierung fehlgeschlagen.","Resizing failed."))}
         return result
@@ -161,7 +168,7 @@ final class Pixels {
         try handle.seek(toOffset:24)
         let header=try handle.read(upToCount:1)
         guard header?.first == (wide ? 16:8) else {throw Problem(tr("Ungültige PNG-Bittiefe.","Invalid PNG bit depth."))}
-        _=try runAvif("avifenc",["-d",String(depth),"-y","444","--qalpha","100","-q",String(quality),"-s","6","--no-overwrite",png.path,url.path])
+        _=try runAvif("avifenc",["--codec","aom","-d",String(depth),"-y","444","--qalpha","100","-q",String(quality),"-s","6","--no-overwrite",png.path,url.path])
     }
     func writeRGB(_ stream:FileHandle) throws {
         let maximum=wide ? 65535:255
@@ -398,14 +405,14 @@ struct Job {
         try MemoryGate.shared.withSpace(reserve) {
             try autoreleasepool {
                 let direct = !scaled && !settings.web && !settings.avif && uti==UTType.jpeg.identifier
-                let pixels = direct ? nil : try Pixels.read(source,w,h,tw,th,gamma,allow16Main)
+                let pixels = direct ? nil : try Pixels.read(source,w,h,tw,th,gamma,allow16Main,gpuMode:settings.gpuMode)
                 if settings.jpg {try jpeg(file,temp[0],pixels,settings.jpegQuality)}
                 if settings.web {try pixels!.writeWeb(temp[settings.jpg ? 1:0],settings)}
                 let avifDepth=settings.avif ? (pixels!.sourceBits<=8 ? 8:settings.avifDepth):nil
                 if let depth=avifDepth {
                     // A 10-bit AVIF keeps the original precision, even if JPG and
                     // WebP use the independent standalone working-depth setting.
-                    let avifPixels=depth==10 && !pixels!.wide ? try Pixels.read(source,w,h,tw,th,gamma):pixels!
+                    let avifPixels=depth==10 && !pixels!.wide ? try Pixels.read(source,w,h,tw,th,gamma,gpuMode:settings.gpuMode):pixels!
                     try avifPixels.writeAvif(temp.last!,settings.avifQuality,depth)
                 }
                 for f in temp {

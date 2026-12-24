@@ -39,6 +39,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         }
     }
     @MainActor static func run() throws {
+        try checkMetal()
         let testSuite="local.c1jpegli.qa."+UUID().uuidString
         let testStore=UserDefaults(suiteName:testSuite)!
         defer {testStore.removePersistentDomain(forName:testSuite)}
@@ -46,17 +47,33 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         var savedPreset=Settings()
         savedPreset.bits=8;savedPreset.avifQuality=71
         try savedPreset.save(to:testStore)
+        // Simulate 1.4 with a real options2 record that lacks the new key.
+        let migrated=Settings.load(from:testStore)
+        try expect(migrated.gpuMode==0 && migrated.bits==8 && migrated.avifQuality==71,"legacy GPU default")
+        for mode in [1,2,0] {
+            savedPreset.gpuMode=mode
+            try savedPreset.save(to:testStore)
+            try expect(Settings.load(from:testStore).gpuMode==mode,"GPU mode persistence")
+        }
+        savedPreset.gpuMode=3
+        var invalidMode=false
+        do {try savedPreset.save(to:testStore)} catch {invalidMode=true}
+        try expect(invalidMode && Settings.load(from:testStore).gpuMode==0,"reject invalid GPU mode on save")
+        testStore.set(try JSONEncoder().encode(savedPreset),forKey:"options2")
+        let recovered=Settings.load(from:testStore)
+        try expect(recovered.gpuMode==0 && recovered.bits==8 && recovered.avifQuality==71,"invalid stored GPU mode recovery")
         for (key,value) in [("formats","7"),("avifDepth","8"),("webQuality","67"),("axis","2"),
                             ("size","933"),("resize","1"),("direction","2"),("gamma","1"),("formatFolders","1"),
-                            ("lossless","1"),("sliderLimit","500"),("jpegQuality","96")] {
+                            ("lossless","1"),("sliderLimit","500"),("gpuMode","1"),("jpegQuality","96")] {
             try expect(PresetCommand.run(["--preset-set",key,value],store:testStore)==0,"write script setting "+key)
         }
         let scriptPreset=Settings.load(from:testStore)
         let readBack=PresetCommand.report(scriptPreset,english:false)
-        try expect(readBack=="de\n7\n96\n67\n1\n71\n8\n1\n2\n933\n2\n1\n1\n500","script preset round trip")
+        try expect(readBack=="de\n7\n96\n67\n1\n71\n8\n1\n2\n933\n2\n1\n1\n500\n1","script preset round trip")
         try expect(scriptPreset.bits==8 && testStore.string(forKey:"language")=="de","script preserves unrelated settings")
         try expect(PresetCommand.run(["/tmp/--preset-set","size","5"],store:testStore)==nil,"file paths are not preset commands")
-        for (key,value) in [("formats","0"),("gamma","2"),("size","0"),("jpegQuality","101"),("precision","8"),("avifDepth","10; open")] {
+        for (key,value) in [("formats","0"),("gamma","2"),("size","0"),("jpegQuality","101"),("precision","8"),("avifDepth","10; open"),
+                            ("gpuMode","-1"),("gpuMode","3"),("gpuMode","1.5"),("gpuMode","GPU")] {
             var rejected=false
             do {_=try PresetCommand.updated(scriptPreset,key,value)} catch {rejected=true}
             try expect(rejected,"script rejects invalid "+key)
@@ -94,7 +111,10 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try expect(!narrow.wide,"8-bit processing")
         var high=Settings()
         high.web=true;high.avif=true;high.gamma=true;high.resize=true;high.size=129
+        high.gpuMode=2
+        let cpuStart=metalResizeCount()
         let triple=try Job(settings:high).convert(wideFile)
+        try expect(metalResizeCount()==cpuStart,"CPU-only export used Metal")
         try expect(triple.count==3,"three formats")
         for file in triple {try verify(file,129,129,true,avifDepth:10)}
         print("QA 65536 TIFF levels, 8-bit switch, 16-bit gamma resize and 10-bit AVIF 4:4:4 with JPG and WebP OK")
@@ -111,7 +131,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         let reducedDepth=try Job(settings:only,suffix:"-8").convert(wideFile)
         try verify(reducedDepth[0],256,256,true,avifDepth:8)
         var separate=high
-        separate.bits=8
+        separate.bits=8;separate.gpuMode=1
         let reducedWorking=try Job(settings:separate,suffix:"-separate").convert(wideFile)
         try verify(reducedWorking.last!,129,129,true,avifDepth:10)
         let avifReference=try Data(contentsOf:triple.last!)
@@ -166,9 +186,14 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         try fm.createDirectory(at:stageDir,withIntermediateDirectories:false)
         let groupedRoot=root.appendingPathComponent("Grouped")
         try fm.createDirectory(at:groupedRoot,withIntermediateDirectories:false)
-        var grouped=high;grouped.formatFolders=true
+        var grouped=high;grouped.formatFolders=true;grouped.gpuMode=1
         let grouping=Job(settings:grouped,folder:groupedRoot)
         let groupResult=try grouping.convert(wideFile)
+        for (cpu,preferred) in zip(triple,groupResult) {
+            let baseline=try Data(contentsOf:cpu)
+            try expect(try Data(contentsOf:preferred)==baseline,"CPU and GPU preference differ for "+cpu.pathExtension)
+        }
+        print("QA CPU-only vs GPU preference, byte-identical JPG, WebP and 10-bit AOM AVIF 4:4:4 OK")
         try expect(groupResult.map{$0.deletingLastPathComponent().lastPathComponent}==["JPG","WebP","AVIF"],"format directories")
         let groupNext=try grouping.convert(wideFile)
         try expect(groupNext.allSatisfy{$0.deletingPathExtension().lastPathComponent.hasSuffix(" (1)") && fm.fileExists(atPath:$0.path)},"grouped collisions")
@@ -186,12 +211,13 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
                    && !fm.fileExists(atPath:stagedGrouped.path),"Capture One creates format folders beside staging")
         let wideTemp=stageDir.appendingPathComponent("CaptureOne16.tif")
         try fm.copyItem(at:wideFile,to:wideTemp)
-        high.bits=8
+        high.bits=8;high.gpuMode=scriptPreset.gpuMode
         let automatic=try Job(settings:high,export:true).convert(wideTemp)
         let reference=try Data(contentsOf:triple[0])
         try expect(automatic.count==3 && !fm.fileExists(atPath:wideTemp.path),"16-bit Capture One triple output")
         let actual=try Data(contentsOf:automatic[0])
         try expect(actual==reference,"recipe depth must override standalone depth")
+        try verify(automatic.last!,129,129,true,avifDepth:10)
         let badTemp=stageDir.appendingPathComponent("Unreadable.tif")
         try Data("invalid".utf8).write(to:badTemp)
         do {_=try Job(settings:high,export:true).convert(badTemp)} catch {}
@@ -238,6 +264,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         let selectors=(Bundle.main.object(forInfoDictionaryKey:"NSServices") as? [[String:Any]])?.first
         try expect(selectors?["NSMessage"] as? String=="exportImages" && delegate.responds(to:NSSelectorFromString("exportImages:userData:error:")),"service selector")
         delegate.model.options=grouped
+        delegate.model.options.gpuMode=0
         delegate.model.options.bits=16
         delegate.model.options.size=2880
         delegate.model.options.axis=1
@@ -279,7 +306,7 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
             batch.run(items,job){_,_ in}
             let elapsed=ProcessInfo.processInfo.systemUptime-start
             try expect(batch.count==items.count && batch.errors.isEmpty,"parallel \(batch.errors)")
-            print("BENCH 1.4.0 \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
+            print("BENCH \(version) \(opt.title) 16 photos, \(Batch.workers) workers, \(elapsed) s")
         }
         let big=root.appendingPathComponent("Large.tif")
         try makeImage(big,6000,4000,.tiff)

@@ -10,7 +10,7 @@ enum PresetCommand {
         let values=[mask,settings.jpegQuality,settings.webQuality,settings.lossless ? 1:0,
                     settings.avifQuality,settings.avifDepth,settings.resize ? 1:0,settings.axis,
                     settings.size,settings.direction,settings.gamma ? 1:0,settings.formatFolders ? 1:0,
-                    settings.sliderLimit]
+                    settings.sliderLimit,settings.gpuMode]
         return ([english ? "en":"de"] + values.map(String.init)).joined(separator:"\n")
     }
 
@@ -28,6 +28,7 @@ enum PresetCommand {
         case "axis":next.axis=value
         case "direction":next.direction=value
         case "sliderLimit":next.sliderLimit=value
+        case "gpuMode":next.gpuMode=value
         case "lossless" where (0...1).contains(value):next.lossless=value==1
         case "resize" where (0...1).contains(value):next.resize=value==1
         case "gamma" where (0...1).contains(value):next.gamma=value==1
