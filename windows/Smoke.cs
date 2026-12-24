@@ -56,6 +56,8 @@ class Smoke {
     new Options().Save();
     var d=new Desktop{ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,Left=-8000,Top=-8000};
     d.Show();d.UpdateLayout();
+    var gpu=Get<ComboBox>(d,"gpuMode");
+    Assert(gpu.Items.Count==3&&gpu.SelectedIndex==0&&d.Snapshot().GpuMode==0,"default GPU mode");
     Shot(d,"Initial.png");
     d.Queue(Enumerable.Range(1,24).Select(n=>"Portrait_"+n.ToString("00")+".tif").ToArray());
     foreach(string field in new[]{"web","avif","resize","gamma","folders"})Get<CheckBox>(d,field).IsChecked=true;
@@ -68,17 +70,27 @@ class Smoke {
     max.Text="873";size.Text="654";Assert(rail.Maximum==873,"short range");
     max.Text="8192";size.Text="2880";d.UpdateLayout();
     Assert(rail.ValueAt(34+6*(rail.ActualWidth-68)/11,false)==2880,"snap");
+    gpu.SelectedIndex=1;
     Shot(d,"Deutsch.png");
     foreach(bool english in new[]{true,false}){
      Get<ComboBox>(d,"language").SelectedIndex=english?1:0;
      Assert(d.Snapshot().Axis==2&&d.Snapshot().Size==2880&&d.Snapshot().Avif,"state");
+     gpu=Get<ComboBox>(d,"gpuMode");
+     Assert(d.Snapshot().GpuMode==1&&((ComboBoxItem)gpu.SelectedItem).Content.ToString()==(english?"Prefer GPU":"GPU bevorzugen"),"GPU mode after language change");
+     Assert(System.Windows.Automation.AutomationProperties.GetHelpText(gpu).Contains("4:4:4"),"GPU and AVIF help");
      Assert(Get<Button>(d,"export").Content.ToString().Contains(english?"Export 24 images":"24 Bilder exportieren"),"count");
      Assert(Get<ComboBox>(d,"axis").ToolTip!=null,"hover");
      if(english){Get<ComboBox>(d,"zoom").SelectedIndex=5;Shot(d,"English.png");}
     }
+    gpu.SelectedIndex=2;
+    Get<Button>(d,"gear").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Assert(Get<TextBlock>(d,"gpuDevice").Text=="Nur CPU","CPU-only device label");
+    Get<Button>(d,"save").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Assert(Options.Load().GpuMode==2,"CPU-only preset");
+    Shot(d,"Settings.png");
     Get<ComboBox>(d,"location").SelectedIndex=2;
     Assert(!d.Snapshot().Folders&&!Get<CheckBox>(d,"folders").IsEnabled,"replace");
-    d.Close();CheckCopies(args);Console.WriteLine("OK Windows UI, scaling, language, safe folders, size controls");return 0;
+    d.Close();CheckCopies(args);Console.WriteLine("OK Windows UI, scaling, language, safe folders, size controls, GPU modes");return 0;
   }catch(Exception e){Console.WriteLine(e);return 1;}
  }
 }

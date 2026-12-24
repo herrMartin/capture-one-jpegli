@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 internal sealed class Options {
     public const int MaxSize=65535, DefaultSliderMax=8192, MinZoom=75, MaxZoom=150;
     public int AvifQuality=80, Bits=16, Q=90, WebQuality=72, Size=1080, Direction=0;
+    public int GpuMode=0; // 0 automatic, 1 prefer GPU, 2 CPU only
     public int Axis=0, SliderMax=DefaultSliderMax, AvifDepth=10, Zoom=100;
     public bool Avif, Jpg=true, Web, Resize, Gamma, Lossless, Folders;
     public bool Height { get{return Axis==1;} set{Axis=value?1:0;} }
@@ -16,7 +17,7 @@ internal sealed class Options {
     static string Config { get{return Path.Combine(Jpegli.Home,"Export-v2.txt");} }
     public void Validate(){
         if(!Jpg&&!Web&&!Avif)throw new IOException(Lang.T("Bitte JPG, WebP oder AVIF wählen."));
-        if(AvifQuality<0||AvifQuality>100||(AvifDepth!=8&&AvifDepth!=10)||(Bits!=8&&Bits!=16)||Q<1||Q>100||
+        if(GpuMode<0||GpuMode>2||AvifQuality<0||AvifQuality>100||(AvifDepth!=8&&AvifDepth!=10)||(Bits!=8&&Bits!=16)||Q<1||Q>100||
            WebQuality<0||WebQuality>100||Size<1||Size>MaxSize||Direction<0||Direction>2||Axis<0||Axis>3||
            SliderMax<1||SliderMax>MaxSize||Zoom<MinZoom||Zoom>MaxZoom)
             throw new IOException(Lang.T("Ungültige Einstellungen. Bitte die Werte in der App neu speichern."));
@@ -25,7 +26,7 @@ internal sealed class Options {
         Validate();Jpegli.Quality=Q;
         string tmp=Config+"."+Guid.NewGuid().ToString("N");
         File.WriteAllText(tmp,String.Join("|",Jpg,Web,WebQuality,Lossless,Resize,Height,Size,Direction,Gamma,Bits,Avif,AvifQuality,
-            Axis,SliderMax,AvifDepth,Folders,Zoom));
+            Axis,SliderMax,AvifDepth,Folders,Zoom,GpuMode));
         if(File.Exists(Config))File.Replace(tmp,Config,null);else File.Move(tmp,Config);
     }
     public static Options Load(){
@@ -42,6 +43,8 @@ internal sealed class Options {
             if(a.Length>14)o.AvifDepth=int.Parse(a[14]);
             if(a.Length>15)o.Folders=bool.Parse(a[15]);
             if(a.Length>16)o.Zoom=int.Parse(a[16]);
+            int mode;
+            if(a.Length>17&&int.TryParse(a[17],out mode)&&mode>=0&&mode<=2)o.GpuMode=mode;
         }
         o.Validate();return o;
     }
@@ -128,7 +131,7 @@ internal sealed class Pixels {
 // Separable Lanczos-3, centre-aligned. Widen the kernel for downsampling
 // to suppress aliasing. Normalize truncated kernels at image boundaries.
 internal static class Lanczos {
-    sealed class Axis {
+    internal sealed class Axis {
         internal readonly int[] Start;
         internal readonly float[][] Taps;
         internal readonly int Span;
@@ -154,8 +157,8 @@ internal static class Lanczos {
             }
         }
     }
-    static readonly float[] linear=new float[256];
-    static readonly float[] linear16=new float[65536];
+    internal static readonly float[] linear=new float[256];
+    internal static readonly float[] linear16=new float[65536];
     static readonly byte[] srgb=new byte[65536];
     static readonly float[] srgb16=new float[65536];
     const double LinearCutoff=.0031308*65535.0;
@@ -191,6 +194,23 @@ internal static class Lanczos {
         if(fraction<.01 || fraction>.99)
             return Word(65535*(1.055*Math.Pow(f/65535.0,1/2.4)-.055));
         return (ushort)rounded;
+    }
+    // The CPU and GPU paths share final unpremultiplication and exact output rounding.
+    internal static void Finish(Pixels dst,float[] sums,int start,int output,int count,bool gamma){
+        int end=start+count;
+        for(int k=start;k<end;k+=4,output+=4){
+            float alpha=sums[k+3];if(alpha<.5f)continue;
+            if(dst.Wide!=null){
+                dst.Wide[output+3]=Word(alpha);
+                dst.Wide[output]=Color16(sums[k]/(double)alpha,gamma);
+                dst.Wide[output+1]=Color16(sums[k+1]/(double)alpha,gamma);
+                dst.Wide[output+2]=Color16(sums[k+2]/(double)alpha,gamma);
+                continue;
+            }
+            dst.Data[output+3]=Byte(alpha);
+            float factor=1/alpha;
+            for(int c=0;c<3;c++)dst.Data[output+c]=Color(sums[k+c]*factor,gamma);
+        }
     }
     public static Pixels Resize(Pixels src,int w,int h,bool gamma){
         if(src.W==w && src.H==h)return src;
@@ -239,20 +259,7 @@ internal static class Lanczos {
                 var line=ring[(top+j)%ring.Length];float t=yt[j];
                 for(int k=0;k<sums.Length;k++)sums[k]+=line[k]*t;
             }
-            int output=y*w*4;
-            for(int k=0;k<sums.Length;k+=4,output+=4){
-                float alpha=sums[k+3];if(alpha<.5f)continue;
-                if(wide!=null){
-                    dst.Wide[output+3]=Word(alpha);
-                    dst.Wide[output]=Color16(sums[k]/(double)alpha,gamma);
-                    dst.Wide[output+1]=Color16(sums[k+1]/(double)alpha,gamma);
-                    dst.Wide[output+2]=Color16(sums[k+2]/(double)alpha,gamma);
-                    continue;
-                }
-                dst.Data[output+3]=Byte(alpha);
-                float factor=1/alpha;
-                for(int c=0;c<3;c++)dst.Data[output+c]=Color(sums[k+c]*factor,gamma);
-            }
+            Finish(dst,sums,0,y*w*4,w*4,gamma);
         }
         return dst;
     }

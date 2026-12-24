@@ -57,6 +57,39 @@ class PrecisionTests {
             if(encode(f,true)!=expected)throw new Exception("16-bit sRGB rounding at linear input "+f);
         }
     }
+    static void CheckGpu(){
+        Check(GpuResize.Wins(1000,900)&&!GpuResize.Wins(1000,1000)&&!GpuResize.Wins(1000,980),"automatic speed gate");
+        Check(!GpuResize.Eligible(10000,10000,5000,5000,true)&&
+            !GpuResize.Eligible(6000,4000,32,21,true),"memory and kernel limits");
+        bool require=Environment.GetEnvironmentVariable("JPEGLI_TEST_GPU")=="1";
+        foreach(bool wide in new[]{true,false})foreach(bool gamma in new[]{true,false}){
+            var src=new Pixels(789,533,wide);
+            uint state=125;
+            for(int i=0;i<4*src.W*src.H;i++){
+                state=unchecked(state*1664525u+1013904223u);
+                int v=(int)(state>>16);
+                if((i&3)==3 && i%5!=0)v=i%7==0?0:65535;
+                if(wide)src.Wide[i]=(ushort)v;else src.Data[i]=(byte)(v>>8);
+            }
+            foreach(int w in new[]{402,817}){
+                int h=w==402?271:553;
+                var reference=Lanczos.Resize(src,w,h,gamma);
+                var cpu=GpuResize.Resize(src,w,h,gamma,2);
+                Check(GpuResize.Status=="CPU"&&GpuResize.Same(reference,cpu),"CPU only");
+                if(wide)cpu.Wide[3]^=1;else cpu.Data[3]^=1;
+                Check(!GpuResize.Same(reference,cpu),"reject a one-bit difference");
+                var preferred=GpuResize.Resize(src,w,h,gamma,1);
+                Check(GpuResize.Same(reference,preferred),"GPU calibration parity");
+                if(require)Check(GpuResize.Status.StartsWith("GPU"),"GPU requested but unavailable: "+GpuResize.Status);
+                // A new picture at the same size must exercise the cached decision.
+                if(wide)src.Wide[5]^=12345;else src.Data[5]^=123;
+                reference=Lanczos.Resize(src,w,h,gamma);
+                Check(GpuResize.Same(reference,GpuResize.Resize(src,w,h,gamma,1)),"GPU parity after calibration");
+                Check(GpuResize.Same(reference,GpuResize.Resize(src,w,h,gamma,0)),"automatic parity");
+            }
+        }
+        Console.WriteLine("DirectCompute {0}: 8/16-bit gamma, alpha, up/downscaling and exact pixel comparisons OK",GpuResize.DeviceName);
+    }
     static void CheckNativeSettings(C1JpegliPlugin plugin){
         var settings=plugin.GetSettings().SelectMany(group=>group.Elements).OfType<Item>().ToDictionary(i=>i.Id);
         Check(settings["open"] is ButtonItem&&settings["recipeInfo"] is LabelItem,"native recipe guidance and app entry point");
@@ -65,6 +98,10 @@ class PrecisionTests {
         Check(plugin.UpdateSettings("quality","96")&&plugin.UpdateSettings("webQuality",61)&&plugin.UpdateSettings("avifQuality","73"),"native quality fields");
         Check(plugin.UpdateSettings("lossless",true)&&plugin.UpdateSettings("folders",true)&&plugin.UpdateSettings("resize",true)&&
             plugin.UpdateSettings("gamma",true),"native checkboxes");
+        var gpu=(ListItem)settings["gpuMode"];
+        Check(gpu.Entries.Count()==3&&plugin.UpdateSettings("gpuMode",gpu.Entries.OfType<ListOption>().First(i=>i.Id=="1"))&&
+            Options.Load().GpuMode==1&&!plugin.UpdateSettings("gpuMode","3")&&!plugin.UpdateSettings("gpuMode","-1")&&
+            !plugin.UpdateSettings("gpuMode","typo")&&Options.Load().GpuMode==1,"native GPU mode and validation");
         var axis=(ListItem)settings["axis"];
         var longest=axis.Entries.OfType<ListOption>().Single(i=>i.Id=="2");
         Check(longest.Title==(Lang.English?"Longest edge":"Längste Kante")&&
@@ -82,7 +119,7 @@ class PrecisionTests {
         settings=plugin.GetSettings().SelectMany(group=>group.Elements).OfType<Item>().ToDictionary(i=>i.Id);
         Check(!((BoolItem)settings["web"]).Value&&((BoolItem)settings["avif"]).Value&&((ListItem)settings["axis"]).Value.Id=="2"&&
             ((TextItem)settings["size"]).Value=="10000"&&((TextItem)settings["sliderMax"]).Value=="6500"&&
-            ((TextItem)settings["zoom"]).Value=="110","native controls reload saved values");
+            ((ListItem)settings["gpuMode"]).Value.Id=="1"&&((TextItem)settings["zoom"]).Value=="110","native controls reload saved values");
     }
     [STAThread] static int Main(){
         try{Run();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
@@ -94,13 +131,17 @@ class PrecisionTests {
         File.WriteAllText(config,"True|False|68|False|False|False|1111|0|False");
         var o=Options.Load();
         Check(o.Bits==16&&o.WebQuality==68&&o.Size==1111&&o.Axis==0&&o.SliderMax==8192&&
-            o.AvifDepth==10&&!o.Folders&&o.Zoom==100,"v2 migration");
+            o.AvifDepth==10&&!o.Folders&&o.Zoom==100&&o.GpuMode==0,"v2 migration");
         File.WriteAllText(config,"True|False|68|False|True|True|12345|0|False|16|True|83");
         o=Options.Load();
         Check(o.Height&&o.Axis==1&&o.SliderMax==12345&&o.Avif&&o.AvifQuality==83,"height setting migration");
-        o.Axis=3;o.SliderMax=15000;o.AvifDepth=8;o.Folders=true;o.Zoom=125;o.Save();
+        o.Axis=3;o.SliderMax=15000;o.AvifDepth=8;o.Folders=true;o.Zoom=125;o.GpuMode=2;o.Save();
         o=Options.Load();
-        Check(o.Axis==3&&o.SliderMax==15000&&o.AvifDepth==8&&o.Folders&&o.Zoom==125,"new options round trip");
+        Check(o.Axis==3&&o.SliderMax==15000&&o.AvifDepth==8&&o.Folders&&o.Zoom==125&&o.GpuMode==2,"new options round trip");
+        File.WriteAllText(config,File.ReadAllText(config).Replace("|125|2","|125|invalid"));
+        var recovered=Options.Load();
+        Check(recovered.GpuMode==0&&recovered.Zoom==125&&recovered.Size==o.Size,"recover invalid GPU mode only");
+        o.GpuMode=0;
         o.Avif=o.Folders=false;o.AvifDepth=10;
         o.Bits=8;o.Q=100;o.Save();Check(Options.Load().Bits==8,"save 8");
         o.Bits=16;o.Save();Check(Options.Load().Bits==16,"save 16");
@@ -122,7 +163,7 @@ class PrecisionTests {
         Dimensions(sizeOptions,800,1000,false,800,1000);
         sizeOptions.Resize=false;
         Dimensions(sizeOptions,200,300,true,200,300);
-        CheckGamma();
+        CheckGamma();CheckGpu();
         var input=Path.Combine(dir,"Ramp.tif");
         var ramp=Enumerable.Range(0,256*256*3).Select(i=>(ushort)(i*257)).ToArray();
         Fixture(input,ramp,256);
@@ -202,6 +243,17 @@ class PrecisionTests {
         var staged=Path.Combine(stage,"Triple.tif");File.Copy(input,staged);
         plugin.StartOpenWithTask(plugin.GetTasks(action,new[]{staged}).First(),null);
         Check(!File.Exists(staged)&&new[]{"jpg","webp","avif"}.All(ext=>File.Exists(Path.Combine(dir,"Triple."+ext))),"three outputs");
+        var expected=new[]{"jpg","webp","avif"}.Select(ext=>File.ReadAllBytes(Path.Combine(dir,"Triple."+ext))).ToArray();
+        o.GpuMode=1;o.Save();
+        var gpuStage=Path.Combine(stage,"TripleGPU.tif");File.Copy(input,gpuStage);
+        plugin.StartOpenWithTask(plugin.GetTasks(action,new[]{gpuStage}).First(),null);
+        int gi=0;
+        foreach(string ext in new[]{"jpg","webp","avif"})
+            Check(expected[gi++].SequenceEqual(File.ReadAllBytes(Path.Combine(dir,"TripleGPU."+ext))),"GPU handoff parity "+ext);
+        Check(AvifInfo(Path.Combine(dir,"TripleGPU.avif")).Contains("Format:YUV444"),"keep software 4:4:4 AVIF");
+        Check(!File.Exists(gpuStage),"clean GPU handoff TIFF");
+        Console.WriteLine("CPU + GPU Capture One JPG, WebP, 10-bit AVIF 4:4:4 byte equality OK");
+        o.GpuMode=0;
         // Exercise an embedded sRGB profile and both TIFF input depths.
         var color=new ColorContext(new Uri(Path.Combine(Environment.SystemDirectory,@"spool\drivers\color\sRGB Color Space Profile.icm")));
         o.Folders=true;

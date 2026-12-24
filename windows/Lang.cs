@@ -42,6 +42,10 @@ internal static class Lang {
         {"Größe ändern","Resize"},
         {"Lanczos-3  ·  Proportionen beibehalten","Lanczos-3  ·  Keep aspect ratio"},
         {"Gammakorrektur","Gamma correction"},
+        {"Hardwarebeschleunigung","Hardware acceleration"},
+        {"GPU bevorzugen","Prefer GPU"},
+        {"Nur CPU","CPU only"},
+        {"Keine passende GPU · Nur CPU","No compatible GPU · CPU only"},
         {"Vorgabe","Dimension"},
         {"Breite","Width"},
         {"Höhe","Height"},
@@ -168,6 +172,16 @@ internal static class Lang {
     public static string T(string de){
         string en;
         return English && de!=null && translations.TryGetValue(de,out en)?en:de;
+    }
+    public const string GpuAuto="Auto (GPU/CPU)";
+    public static string GpuHelp {
+        get{return English
+            ?"Auto uses the GPU for resizing when it’s faster. Even with “Prefer GPU”, the CPU takes over if the GPU can’t produce identical results. The CPU always encodes AVIF in 4:4:4."
+            :"Auto nutzt die GPU zum Skalieren, wenn sie schneller ist. Auch bei „GPU bevorzugen“ übernimmt die CPU, falls die GPU kein identisches Ergebnis liefern kann. Die CPU kodiert AVIF immer in 4:4:4.";}
+    }
+    public static string GpuDevice(int mode,string device){
+        if(mode==2)return T("Nur CPU");
+        return String.IsNullOrWhiteSpace(device)?T("Keine passende GPU · Nur CPU"):"GPU · "+device;
     }
     public static string Refresh(string label){
         if(String.IsNullOrEmpty(label))return label;

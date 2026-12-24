@@ -54,6 +54,8 @@ public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
     public IEnumerable<ElementsGroup> GetSettings() {
         Lang.English=Lang.Read();
         var o=ReadSettings();
+        string gpuHelp=Lang.GpuHelp;
+        if(o.GpuMode!=2)gpuHelp=Lang.GpuDevice(o.GpuMode,GpuResize.DeviceName)+"\n"+gpuHelp;
         return new[]{
             new ElementsGroup("formats",Text("Ausgabeformate","Output formats"),new Element[]{
                 Toggle("jpg","JPG",o.Jpg,Text("Exportiert eine JPG-Datei mit JPEGli.","Export a JPG using JPEGli.")),
@@ -91,7 +93,9 @@ public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
                         "Chooses whether images may be reduced, enlarged, or resized in either direction."),new ListOption("0",Lang.T("Nur verkleinern")),
                     new ListOption("1",Lang.T("Nur vergrößern")),new ListOption("2",Lang.T("Vergrößern und verkleinern"))),
                 Toggle("gamma",Lang.T("Gammakorrektur"),o.Gamma,
-                    Text("Berechnet die Größenänderung mit linearen sRGB-Lichtwerten.","Resizes using linear-light sRGB values."))
+                    Text("Berechnet die Größenänderung mit linearen sRGB-Lichtwerten.","Resizes using linear-light sRGB values.")),
+                Choice("gpuMode",Lang.T("Hardwarebeschleunigung"),o.GpuMode,gpuHelp,
+                    new ListOption("0",Lang.GpuAuto),new ListOption("1",Lang.T("GPU bevorzugen")),new ListOption("2",Lang.T("Nur CPU")))
             }),
             new ElementsGroup("recipe",Text("Capture-One-Exportrezept","Capture One export recipe"),new Element[]{
                 new LabelItem("recipeInfo",Text("Übergabe als TIFF","TIFF handoff")){
@@ -132,6 +136,7 @@ public sealed class C1JpegliPlugin : IOpenWithPlugin, ISettingsPlugin {
                 case "avifDepth":if(!number)return false;o.AvifDepth=n;break;
                 case "axis":if(!number)return false;o.Axis=n;break;
                 case "direction":if(!number)return false;o.Direction=n;break;
+                case "gpuMode":if(!number||n<0||n>2)return false;o.GpuMode=n;break;
                 case "size":if(!number)return false;o.Size=n;break;
                 case "sliderMax":if(!number)return false;o.SliderMax=n;break;
                 case "zoom":if(!number)return false;o.Zoom=n;break;

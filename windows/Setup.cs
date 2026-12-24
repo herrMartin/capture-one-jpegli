@@ -24,7 +24,7 @@ class Setup:Form {
         Application.EnableVisualStyles();Application.Run(new Setup());
     }
     Setup(){
-        Text="JPEGli 1.4.0 Beta 1 · Windows Setup";BackColor=Color.FromArgb(10,8,13);ForeColor=Color.White;Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
+        Text="JPEGli "+BuildInfo.Label+" · Windows Setup";BackColor=Color.FromArgb(10,8,13);ForeColor=Color.White;Font=new Font("Segoe UI",15,GraphicsUnit.Pixel);
         ClientSize=new Size(500,350);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Controls.Add(new PictureBox{Location=new Point(24,22),Size=new Size(62,62),SizeMode=PictureBoxSizeMode.Zoom,Image=Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo.png"))});

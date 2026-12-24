@@ -18,7 +18,7 @@ using System.Windows.Markup;
 using Microsoft.Win32;
 
 internal sealed class Desktop : Window {
-    const string Version="1.4.0 Beta 1";
+    const string Version=BuildInfo.Label;
     static readonly Brush pink=Paint("#FF2184"),card=Paint("#111015"),muted=Paint("#D2CDD7"),edge=Paint("#716C76");
     static readonly int[] scales={75,85,90,100,110,125,150};
     readonly ScrollViewer viewport=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -26,13 +26,13 @@ internal sealed class Desktop : Window {
     readonly List<FrameworkElement> edit=new List<FrameworkElement>();
     IntField number,webNumber,avifNumber,dimension,maximum;
     Rail bar,webBar,avifBar,range;
-    TextBlock feedback,folderLabel,selection,safety,measure;
+    TextBlock feedback,folderLabel,selection,safety,measure,gpuDevice;
     TextBlock[] preview=new TextBlock[3];
-    ComboBox axis,direction,language,depth,location,zoom;
+    ComboBox axis,direction,language,depth,location,zoom,gpuMode;
     ProgressBar progress;
     TextBox suffix;
     CheckBox jpg,web,avif,lossless,resize,gamma,use,folders;
-    Button drop,browse,stop,showFolder,save,clear,export,eight,ten;
+    Button drop,browse,stop,showFolder,save,clear,export,eight,ten,gear;
     FrameworkElement settings;
     string folder="",last="";
     int mode,avifDepth,percent;
@@ -199,10 +199,13 @@ internal sealed class Desktop : Window {
             T("Anleitung, Quellcode und Downloads im Browser öffnen.","Open the guide, source code and downloads in your browser."));
         var reset=Btn(T("JPG auf 90","Reset JPG to 90"),delegate{number.Value=90;},
             T("Setzt nur die JPG-Qualität auf den Standardwert 90 zurück.","Reset only JPG quality to the default of 90."));
-        settings=Card(Row(48,Label(Lang.T("Verarbeitung")),Gap(16),depth,Gap(18),reset,Flex(GapAuto()),log,Gap(14),github));
+        gpuDevice=Label("",16,muted);
+        settings=Card(Row(48,Label(Lang.T("Verarbeitung")),Gap(16),depth,Gap(18),reset,Gap(20),Flex(gpuDevice),Gap(16),log,Gap(14),github));
         Visible(settings,false);
-        var gear=W(Btn(T("Einstellungen","Settings"),delegate{Visible(settings,settings.Visibility!=Visibility.Visible);},
-            T("Verarbeitung, JPG-Standard, Protokoll und GitHub ein- oder ausblenden.","Toggle processing depth, JPG reset, log and GitHub.")),49);
+        gear=W(Btn(T("Einstellungen","Settings"),delegate{
+            Visible(settings,settings.Visibility!=Visibility.Visible);RefreshGpuDevice();
+        },T("Bittiefe, JPG-Standard, erkannte GPU, Protokoll und GitHub ein- oder ausblenden.",
+            "Toggle processing depth, JPG reset, detected GPU, log and GitHub.")),49);
         gear.Content=Glyph("\uE713",26,Brushes.White);gear.Padding=new Thickness(0);edit.Add(gear);
         selection=Label("",21);
         clear=Btn(T("Leeren","Clear"),delegate{Queue(new string[0]);},T("Entfernt die Auswahl aus der Liste. Alle Dateien bleiben erhalten.","Clear the selection. Files on disk are untouched."),16);
@@ -210,7 +213,19 @@ internal sealed class Desktop : Window {
         return Stack(Row(78,Help(new Image{Source=Icon,Width=57,Height=57},"JPEGli "+Version),Gap(13),Label("JPEGli",34),Gap(30),
             Glyph("\uE91B",25,Brushes.White),Gap(14),Flex(selection),clear,Gap(14),zoom,Gap(14),language,Gap(14),gear),settings);
     }
-    static Border GapAuto(){return new Border();}
+    async void RefreshGpuDevice(){
+        // Avoid initializing the graphics driver at launch or in CPU-only mode.
+        if(settings.Visibility!=Visibility.Visible)return;
+        var menu=gpuMode;int mode=menu.SelectedIndex;
+        string device=null;
+        if(mode!=2){
+            gpuDevice.Text=T("GPU wird ermittelt …","Detecting GPU…");
+            device=await Task.Run(()=>GpuResize.DeviceName);
+            if(menu!=gpuMode||menu.SelectedIndex!=mode)return;
+        }
+        gpuDevice.Text=Lang.GpuDevice(mode,device);
+        Help(gpuDevice,gpuDevice.Text+"\n"+Lang.GpuHelp);
+    }
     Grid Format(CheckBox enable,int value,int low,out IntField input,out Rail rail,string tip,FrameworkElement option=null){
         string name=enable.Content+" "+Lang.T("Qualität");
         input=W(Help(new IntField(value,low,100),tip,name),78);
@@ -281,6 +296,13 @@ internal sealed class Desktop : Window {
             T("Das Zielmaß wird auch erreicht, wenn dafür vergrößert werden muss.","Always scale to the target, including upscaling."));
         gamma=Box(Lang.T("Gammakorrektur"),o.Gamma,
             T("Skaliert in linearem Licht für natürlichere Helligkeitsübergänge. Kann länger dauern.","Resize in linear light for more natural brightness transitions. Can take longer."));
+        gpuMode=Menu(Lang.T("Hardwarebeschleunigung"),new[]{Lang.GpuAuto,Lang.T("GPU bevorzugen"),Lang.T("Nur CPU")},o.GpuMode,
+            Lang.GpuHelp+"\n"+T("Das Zahnrad zeigt die erkannte GPU an.","Open Settings to see the detected GPU."),224,
+            T("Die GPU nur nutzen, wenn sie schneller skaliert als die CPU.","Use the GPU only when it resizes faster than the CPU."),
+            T("Die GPU auch ohne Zeitvorteil nutzen, sofern sie exakt dieselben Pixel liefert.","Use the GPU even without a speed advantage, provided it produces exactly the same pixels."),
+            T("Bilder ausschließlich auf der CPU skalieren.","Always resize images on the CPU."));
+        AutomationProperties.SetAutomationId(gpuMode,"gpuMode");
+        gpuMode.SelectionChanged+=delegate{RefreshGpuDevice();};
         maximum=W(Help(new IntField(o.SliderMax,1,Options.MaxSize),
             T("Bevorzugtes Reglerende von 1 bis 65535 px. Ein größeres Zielmaß bleibt gültig und erweitert den Bereich, bis du ein kleineres Maß wählst.",
               "Preferred end of the slider, from 1 to 65535 px. Larger dimensions extend the range until a smaller size is chosen."),T("Reglermaximum","Slider maximum")),91);
@@ -296,8 +318,8 @@ internal sealed class Desktop : Window {
         measure=Label("",18);
         return Card(Stack(Row(56,Flex(resize),axis,Gap(14),dimension,Gap(8),Label("px",20),Gap(21),direction),
             range,Line(),Row(52,Glyph("\uE71B",23),Gap(12),Flex(measure),
-            Help(Label(T("Regler-Max.","Slider max"),17,muted),T("Ändert die Skala. Das Bildmaß steht oben.","Changes the scale. The image size is set above.")),Gap(10),maximum,Gap(7),Label("px",17,muted),Gap(38),gamma,Gap(31),
-            Help(Label("Lanczos-3",18),T("Der feste Skalierungsfilter erhält feine Strukturen und scharfe Kanten.","The built-in resampling filter retains fine details and sharp edges.")))));
+            Help(Label(T("Regler-Max.","Slider max"),17,muted),T("Ändert die Skala. Das Bildmaß steht oben.","Changes the scale. The image size is set above.")),Gap(10),maximum,Gap(7),Label("px",17,muted),Gap(25),gamma,Gap(25),
+            Help(Label("Lanczos-3",18),T("Der feste Skalierungsfilter erhält feine Strukturen und scharfe Kanten.","The built-in resampling filter retains fine details and sharp edges.")),Gap(14),gpuMode)));
     }
     FrameworkElement Actions(){
         drop=W(Btn(T("＋  Bilder hinzufügen","＋  Add images"),Pick,
@@ -306,8 +328,8 @@ internal sealed class Desktop : Window {
         save=W(Btn(T("Vorgabe speichern","Save preset"),delegate{
             Snapshot().Save();
             feedback.Text=T("Vorgabe gespeichert. Für Capture One gilt die Bittiefe des TIFF-Rezepts.","Preset saved. Capture One uses the TIFF recipe depth.");
-        },T("Speichert Formate, Qualität, Größe, Zoom und Formatordner. Pfad, Namenszusatz und Ersetzen werden nicht gespeichert.",
-            "Save formats, quality, size, zoom and folder grouping. The path, suffix and replace permission are never saved."),20),284);
+        },T("Speichert Formate, Qualität, Größe, Hardwarebeschleunigung, Zoom und Formatordner. Pfad, Namenszusatz und Ersetzen werden nicht gespeichert.",
+            "Save formats, quality, size, hardware acceleration, zoom and folder grouping. The path, suffix and replace permission are never saved."),20),284);
         export=Btn("",delegate{Start(pending);},T("Verarbeitet die Auswahl mit den aktuellen Einstellungen. Die Vorgabe bleibt unverändert.",
             "Export selected images using the current settings. The saved preset stays unchanged."),23);
         export.Background=pink;export.Foreground=Brushes.Black;export.BorderBrush=pink;
@@ -326,7 +348,7 @@ internal sealed class Desktop : Window {
         return new Options{Jpg=On(jpg),Web=On(web),Avif=On(avif),AvifQuality=avifNumber.Value,AvifDepth=avifDepth,
             Bits=depth.SelectedIndex==1?16:8,Q=number.Value,WebQuality=webNumber.Value,Lossless=On(lossless),
             Resize=On(resize),Axis=axis.SelectedIndex,Size=dimension.Value,Direction=direction.SelectedIndex,Gamma=On(gamma),
-            SliderMax=maximum.Value,Folders=On(folders),Zoom=percent};
+            SliderMax=maximum.Value,Folders=On(folders),Zoom=percent,GpuMode=gpuMode.SelectedIndex};
     }
     string Tail{get{return On(use)?suffix.Text.Trim():"";}}
     void UpdateTarget(){
@@ -414,14 +436,16 @@ internal sealed class Desktop : Window {
         }
         pending=new string[0];busy=true;cancel=false;stop.IsEnabled=true;Visible(stop,true);UpdateTarget();
         progress.Maximum=files.Length;progress.Value=0;feedback.Text=Lang.T("JPEGli startet …");showFolder.IsEnabled=false;
-        int done=0,errors=0;long before=0,after=0;last="";object sync=new object();
+        int done=0,errors=0,gpuPasses=0;long before=0,after=0;last="";object sync=new object();
         var elapsed=Stopwatch.StartNew();
         try{
             await Task.Run(()=>Parallel.ForEach(files,new ParallelOptions{MaxDegreeOfParallelism=Jpegli.Workers},(path,state)=>{
                 if(cancel){state.Stop();return;}
                 try{
                     long n=new FileInfo(path).Length;
+                    int gpuStart=GpuResize.Passes;
                     var results=Jpegli.ProcessFile(path,o,folderOut,tail,replace,false,false);
+                    Interlocked.Add(ref gpuPasses,GpuResize.Passes-gpuStart);
                     long bytes=results.Sum(result=>new FileInfo(result).Length);
                     lock(sync){last=Path.GetDirectoryName(results[0]);if(o.Folders)last=Path.GetDirectoryName(last);before+=n;after+=bytes;}
                 }catch(Exception e){Interlocked.Increment(ref errors);Jpegli.Log(Lang.T("FEHLER ")+path+"  "+e.Message);}
@@ -429,7 +453,7 @@ internal sealed class Desktop : Window {
                 Dispatcher.BeginInvoke((Action)delegate{progress.Value=Math.Max(progress.Value,count);if(!cancel)feedback.Text=progress.Value+" / "+files.Length+"   ·   "+(progress.Value/Math.Max(.01,elapsed.Elapsed.TotalSeconds)).ToString("0.0")+Lang.T(" Bilder/s   ·   ")+Path.GetFileName(path);});
             }));
             elapsed.Stop();
-            feedback.Text=(cancel?Lang.T("Gestoppt   ·   "):"")+(done-errors)+" / "+files.Length+Lang.T(" fertig   ·   ")+elapsed.Elapsed.TotalSeconds.ToString("0.0")+" s   ·   "+SizeText(before)+" → "+SizeText(after)+(errors>0?"   ·   "+errors+Lang.T(" Fehler, siehe Protokoll"):"")+(paths.Length>files.Length?"   ·   "+(paths.Length-files.Length)+Lang.T(" ignoriert"):"");
+            feedback.Text=(cancel?Lang.T("Gestoppt   ·   "):"")+(done-errors)+" / "+files.Length+Lang.T(" fertig   ·   ")+elapsed.Elapsed.TotalSeconds.ToString("0.0")+" s   ·   "+SizeText(before)+" → "+SizeText(after)+(o.Resize?"   ·   "+T("GPU-Durchläufe ","GPU passes ")+gpuPasses:"")+(errors>0?"   ·   "+errors+Lang.T(" Fehler, siehe Protokoll"):"")+(paths.Length>files.Length?"   ·   "+(paths.Length-files.Length)+Lang.T(" ignoriert"):"");
         }catch(Exception e){feedback.Text=e.Message;}
         finally{
             busy=false;Visible(stop,false);showFolder.IsEnabled=Directory.Exists(last);

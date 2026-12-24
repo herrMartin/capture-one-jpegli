@@ -2,9 +2,9 @@
 <settings>
   <id>local.c1jpegli</id>
   <name>JPEGli Export</name>
-  <description>8 / 16-bit TIFF → JPG / WebP / AVIF 8 / 10-bit · Lanczos-3 · Deutsch / English</description>
+  <description>JPEGli 1.5.0 Beta 1 · 8 / 16-bit TIFF → JPG / WebP / AVIF 8 / 10-bit · Lanczos-3 (GPU / CPU) · Deutsch / English</description>
   <supportUrl>https://github.com/herrMartin/capture-one-jpegli</supportUrl>
   <manufacturer>Lokales Exportmodul</manufacturer>
-  <version>1.4.0</version>
+  <version>1.5.0</version>
   <entryPoint>C1JpegliPlugin</entryPoint>
 </settings>

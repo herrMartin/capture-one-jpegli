@@ -186,6 +186,7 @@ internal static class Jpegli {
         }
         return bytes;
     }
+    // AVIF is always software-encoded with libaom, including after GPU resizing.
     // Encode from the same pixels as JPEGli. WIC writes 16-bit RGBA to
     // lossless PNG for libavif. Never use a compressed JPG as a bridge.
     static readonly SemaphoreSlim avifSlots=new SemaphoreSlim(2);
@@ -204,7 +205,7 @@ internal static class Jpegli {
                 f.Position=24;
                 if(f.ReadByte()!=(wide?16:8))throw new IOException(Lang.T("Ungültige PNG-Bittiefe."));
                 f.Position=0;
-                string args="--no-overwrite -j 2 -s 6 -d "+depth+" -y 444 --qalpha 100 -q "+quality;
+                string args="--no-overwrite --codec aom -j 2 -s 6 -d "+depth+" -y 444 --qalpha 100 -q "+quality;
                 if(profile!=null){
                     using(var s=new FileStream(icc,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                         ownProfile=true;s.Write(profile,0,profile.Length);
@@ -387,6 +388,7 @@ internal static class Jpegli {
         string[] temp=files.Select(p=>Path.Combine(Path.GetDirectoryName(p),"c1jpegli-"+Guid.NewGuid().ToString("N")+Path.GetExtension(p).ToLowerInvariant())).ToArray();
         long length=src.Length; DateTime time=src.LastWriteTimeUtc;
         long memory=0;bool wide=false;int avifDepth=8;
+        int gpuStart=GpuResize.Passes;
         slots.Wait();
         try{
             using(var input=new FileStream(src.FullName,FileMode.Open,FileAccess.Read,FileShare.Read)){
@@ -424,7 +426,7 @@ internal static class Jpegli {
                    (web||png||o.Web||o.Avif||scale||frame.Format==PixelFormats.Rgba64||frame.Format==PixelFormats.Prgba64||
                     frame.Format==PixelFormats.Bgra32||frame.Format==PixelFormats.Pbgra32||(wide&&frame.Format==PixelFormats.Gray16))){
                     pixels=web?WebP.Decode(input,w,h):new Pixels(frame,wide);
-                    if(scale)pixels=Lanczos.Resize(pixels,tw,th,o.Gamma);
+                    if(scale)pixels=GpuResize.Resize(pixels,tw,th,o.Gamma,o.GpuMode);
                 }
                 if(o.Jpg){
                     if(pixels==null&&jpeg&&(frame.Format==PixelFormats.Bgr24||frame.Format==PixelFormats.Rgb24))EncodeJpeg(src.FullName,temp[0],o.Q);
@@ -436,7 +438,7 @@ internal static class Jpegli {
                 if(o.Avif){
                     if(separateAvif){
                         pixels=new Pixels(frame,true);
-                        if(scale)pixels=Lanczos.Resize(pixels,tw,th,o.Gamma);
+                        if(scale)pixels=GpuResize.Resize(pixels,tw,th,o.Gamma,o.GpuMode);
                     }
                     EncodeAvif(pixels,temp[temp.Length-1],o.AvifQuality,avifDepth,profile);
                 }
@@ -466,7 +468,7 @@ internal static class Jpegli {
                 if(src.Exists&&src.Length==length&&src.LastWriteTimeUtc==time&&files.All(File.Exists))
                     try{src.Delete();}catch(Exception e){Log(Lang.T("TIFF bleibt erhalten: ")+e.Message);}
             }
-            Log("OK "+(wide?"16 bit ":"8 bit ")+(o.Jpg?"JPG "+o.Q+" ":"")+(o.Web?"WebP "+(o.Lossless?"lossless":o.WebQuality.ToString())+" ":"")+(o.Avif?"AVIF "+avifDepth+" bit "+o.AvifQuality+" ":"")+String.Join(" | ",files));
+            Log("OK "+(wide?"16 bit ":"8 bit ")+(o.Jpg?"JPG "+o.Q+" ":"")+(o.Web?"WebP "+(o.Lossless?"lossless":o.WebQuality.ToString())+" ":"")+(o.Avif?"AVIF "+avifDepth+" bit "+o.AvifQuality+" ":"")+"GPU passes "+(GpuResize.Passes-gpuStart)+" "+String.Join(" | ",files));
             return files;
         }finally{
             if(memory!=0)lock(memoryGate){reserved-=memory;Monitor.PulseAll(memoryGate);}

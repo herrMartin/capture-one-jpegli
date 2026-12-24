@@ -8,6 +8,26 @@ Batch export photos as JPG (JPEGli), WebP and AVIF, standalone or with Capture O
 
 Exportiere Fotos im Stapel als JPG (JPEGli), WebP und AVIF, eigenständig oder mit Capture One. Die Bildverarbeitung bleibt auf deinem Rechner.
 
+## 1.5.0 Beta 1 · GPU test branch / GPU-Testbranch
+
+**English** · Enable **Resize images** and leave **Auto** selected. The first comparison takes time. Auto uses the GPU for eligible work only after a match against the CPU reference and a measured speed advantage. **Prefer GPU** skips the speed requirement and keeps the quality checks. **CPU only** disables GPU processing. **AVIF compression always runs on the CPU** with libaom, 8 or 10 bits and 4:4:4 chroma. JPG and WebP also keep their existing software encoders.
+
+**Deutsch** · Aktiviere **Bildgröße ändern** und lass **Auto** ausgewählt. Der erste Vergleich kostet Zeit. Die Automatik verwendet die GPU für geeignete Arbeitsschritte, wenn der Vergleich mit der CPU exakt übereinstimmt und die GPU messbar schneller ist. **GPU bevorzugen** behält die Qualitätsprüfung bei und verzichtet auf den Zeitvergleich als Bedingung. **Nur CPU** deaktiviert die GPU für die Bildverarbeitung. **AVIF wird immer auf der CPU komprimiert**, mit libaom, 8 oder 10 Bit und 4:4:4. JPG und WebP nutzen weiter ihre bisherigen Software-Encoder.
+
+| System | Where to change the setting in Capture One · Einstellung in Capture One |
+| --- | --- |
+| Windows | Edit → Preferences → Plugins → JPEGli Export → Image size → Hardware acceleration<br>Bearbeiten → Voreinstellungen → Plug-ins → JPEGli Export → Bildgröße → Hardwarebeschleunigung |
+| macOS | Scripts → JPEGli Export Settings → GPU acceleration<br>Skripte → JPEGli Export Settings → GPU-Beschleunigung |
+
+**Windows** · DirectCompute runs the two Lanczos-3 passes on compatible AMD, NVIDIA or Intel hardware. Auto checks all output pixels on the first resized image for each size, depth and gamma combination and repeats the check periodically.<br>
+DirectCompute berechnet beide Lanczos-3-Durchgänge auf kompatiblen AMD-, NVIDIA- oder Intel-Grafikkarten. Die Automatik vergleicht beim ersten Bild je Kombination aus Abmessungen, Bittiefe und Gammakorrektur alle Ausgabepixel und wiederholt den Test regelmäßig.
+
+**macOS** · On Apple Silicon, Metal can prepare opaque 16-bit images and opaque 8-bit images with gamma correction. The self-test covers every possible input value per channel. Accelerate/vImage still performs Lanczos-3 scaling.<br>
+Auf Apple Silicon kann Metal Bilder ohne Transparenz für die Skalierung vorbereiten, bei 16 Bit grundsätzlich und bei 8 Bit mit Gammakorrektur. Der Selbsttest prüft alle möglichen Eingabewerte pro Kanal. Accelerate/vImage übernimmt weiterhin die Lanczos-3-Skalierung.
+
+Existing presets default to Auto. Use **Save preset** to share a change with Capture One. Small images, limited resources or a failed check can leave the work on the CPU. The downloads below are for the previous release.<br>
+Bestehende Vorgaben starten mit der Automatik. Über **Vorgabe speichern** übernimmst du die Änderung für Capture One. Bei kleinen Bildern, knappen Ressourcen oder fehlgeschlagener Prüfung kann die CPU übernehmen. Die folgenden Downloads gehören zur vorherigen Version.
+
 ## Download · 1.4.0 Beta 1
 
 | System | Download | Release notes · Versionshinweise |
@@ -35,9 +55,9 @@ Diese Version führte die Wahl der Verarbeitungsbittiefe und 10-Bit-AVIF ein. In
 
 ## Screenshots
 
-### Windows · 1.4.0 Beta 1
+### Windows · 1.5.0 Beta 1
 
-<img src="Windows.png" alt="JPEGli on Windows with JPG, WebP and AVIF and longest edge set to 2880 px" width="820">
+<img src="Windows.png" alt="JPEGli for Windows with JPG, WebP and AVIF selected, a 2880 px long edge, gamma correction and Prefer GPU" width="820">
 
 ### macOS · Apple Silicon · 1.4.0 Beta 1
 
@@ -122,19 +142,23 @@ Starte Capture One unter Windows vor der Installation einmal. Das Plug-in erwart
 | [Windows](windows/) | Run `windows/build.ps1` with .NET Framework 4.8, 7-Zip with Zstandard, Zig 0.14.1 and the local Capture One plug-in SDK. The SDK is never distributed. | Starte `windows/build.ps1` mit .NET Framework 4.8, 7-Zip mit Zstandard, Zig 0.14.1 und dem lokalen Capture-One-Plug-in-SDK. Das SDK wird nicht mitgeliefert. |
 | [Mac](mac/) | Run `RUN_TESTS=1 bash mac/build.sh` on Apple Silicon with Xcode tools, CMake, Git and system Perl. The build checks the pinned 1.1.0 package for cjpegli and ExifTool and builds libwebp from source. | Starte `RUN_TESTS=1 bash mac/build.sh` auf Apple Silicon mit Xcode-Werkzeugen, CMake, Git und System-Perl. Der Build prüft das festgelegte 1.1.0-Paket für cjpegli und ExifTool und kompiliert libwebp aus dem Quellcode. |
 
-[Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51637002269) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
+[1.4.0 Beta 1 · Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51637002269) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
 
-Windows · Capture One 16.9.3.4018 · Both TIFF recipes were tested in a live session. All 24 JPG, WebP and AVIF outputs decoded successfully. [Test details](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1)
+1.4.0 Beta 1 · Windows · Capture One 16.9.3.4018 · Both TIFF recipes were tested in a live session. All 24 JPG, WebP and AVIF outputs decoded successfully. [Test details](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1)
 
-Windows · Capture One 16.9.3.4018 · Beide TIFF-Rezepte wurden in einer geöffneten Sitzung getestet. Alle 24 JPG-, WebP- und AVIF-Dateien ließen sich fehlerfrei dekodieren. [Testdetails](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1)
+1.4.0 Beta 1 · Windows · Capture One 16.9.3.4018 · Beide TIFF-Rezepte wurden in einer geöffneten Sitzung getestet. Alle 24 JPG-, WebP- und AVIF-Dateien ließen sich fehlerfrei dekodieren. [Testdetails](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1)
 
 Windows QA · Run `windows/test.ps1 -WithUI` after the build to check 16-bit precision, 8/10-bit AVIF, the app and the Capture One plug-in. / Nach dem Build prüft `windows/test.ps1 -WithUI` die 16-Bit-Verarbeitung, 8- und 10-Bit-AVIF, die App und das Plug-in mit Testbildern.
 
+GPU QA · Set `$env:JPEGLI_TEST_GPU='1'` in PowerShell before running the Windows tests to require actual GPU execution and check CPU recovery with an intentionally faulty test shader. On Mac, check the `QA Metal` lines for the device name. A run reporting `unavailable` tests the CPU fallback only.
+
+GPU-Tests · Setze in PowerShell vor dem Windows-Test `$env:JPEGLI_TEST_GPU='1'`, um die Ausführung auf der GPU zu verlangen und den Wechsel zur CPU mit einem absichtlich fehlerhaften Testshader zu prüfen. Auf dem Mac nennen die Zeilen mit `QA Metal` das Gerät. Bei `unavailable` wurde nur der Rückfall auf die CPU geprüft.
+
 ## License · Lizenz
 
-**English** · The project's own code, including 1.4.0 Beta 1, is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and share it under these terms. The license does not apply to your photographs. See [NOTICE.txt](NOTICE.txt) for the scope of the license and the source code links.
+**English** · The project's own code, including 1.5.0 Beta 1, is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and share it under these terms. The license does not apply to your photographs. See [NOTICE.txt](NOTICE.txt) for the scope of the license and the source code links.
 
-**Deutsch** · Für den eigenen Code dieses Projekts einschließlich Version 1.4.0 Beta 1 gilt die [GNU General Public License, ausschließlich Version 3](LICENSE) (`GPL-3.0-only`). Du darfst ihn unter diesen Bedingungen nutzen, ändern und weitergeben. Die Lizenz gilt nicht für deine Fotos. [NOTICE.txt](NOTICE.txt) enthält den Geltungsbereich und die Links zum Quellcode.
+**Deutsch** · Für den eigenen Code dieses Projekts einschließlich Version 1.5.0 Beta 1 gilt die [GNU General Public License, ausschließlich Version 3](LICENSE) (`GPL-3.0-only`). Du darfst ihn unter diesen Bedingungen nutzen, ändern und weitergeben. Die Lizenz gilt nicht für deine Fotos. [NOTICE.txt](NOTICE.txt) enthält den Geltungsbereich und die Links zum Quellcode.
 
 ## Credits · Komponenten
 
