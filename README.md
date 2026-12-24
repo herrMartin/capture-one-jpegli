@@ -8,21 +8,24 @@ Batch export photos as JPG (JPEGli), WebP and AVIF, standalone or with Capture O
 
 Exportiere Fotos im Stapel als JPG (JPEGli), WebP und AVIF, eigenständig oder mit Capture One. Die Bildverarbeitung bleibt auf deinem Rechner.
 
-## Development · Entwicklung
+## Download · 1.4.0 Beta 1
 
-**1.4.0 Beta 1** is in development on `mac-1.4-test` for Windows and macOS (Apple Silicon). No release has been published for this version.
+| System | Download | Release notes · Versionshinweise |
+| --- | --- | --- |
+| Windows x64 | [Windows · EXE · 29.0 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.4.0-beta.1/JPEGli-Setup-Windows-1.4.0.exe) | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1) |
+| macOS 13+ · Apple Silicon | [Mac · ZIP · 35.8 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/macos-v1.4.0-beta.1/JPEGli-Apple-Silicon-1.4.0.zip) | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/macos-v1.4.0-beta.1) |
 
-**1.4.0 Beta 1** befindet sich auf `mac-1.4-test` für Windows und macOS (Apple Silicon) in Entwicklung. Für diese Version gibt es noch kein veröffentlichtes Release.
+**New in this beta** · Edit the export preset from Capture One, resize by the long or short edge, and sort files into format folders. AVIF follows 8-bit sources automatically. For higher bit depths you can choose 8 or 10 bits. The redesigned interface includes zoom and hover help.
 
-## Download · 1.3.0 Beta 1
+**Neu in der Beta** · Bearbeite die Exportvorgabe direkt aus Capture One, skaliere nach der längsten oder kürzesten Kante und sortiere die Ergebnisse nach Format. Aus 8-Bit-Quellen entstehen automatisch 8-Bit-AVIFs. Bei höherer Bittiefe wählst du 8 oder 10 Bit. Die neue Oberfläche bietet Zoom und Hilfetexte beim Zeigen mit der Maus.
+
+<details>
+<summary>1.3.0 Beta 1 · Previous release notes / Frühere Versionshinweise</summary>
 
 | System | Download | Release notes · Versionshinweise |
 | --- | --- | --- |
 | Windows x64 | [Windows · EXE · 24.5 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.3.0-beta.1/JPEGli-Setup-Windows-1.3.0.exe) | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.3.0-beta.1) |
 | macOS 13+ · Apple Silicon | [Mac · ZIP · 31.0 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/macos-v1.3.0-beta.1/JPEGli-Apple-Silicon-1.3.0.zip) | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/macos-v1.3.0-beta.1) |
-
-<details>
-<summary>1.3.0 Beta 1 · Previous release notes / Frühere Versionshinweise</summary>
 
 This release introduced processing depth selection and 10-bit AVIF. Capture One uses the TIFF recipe depth. The standalone app offers 8- or 16-bit processing.
 
@@ -121,13 +124,17 @@ Starte Capture One unter Windows vor der Installation einmal. Das Plug-in erwart
 
 [Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51637002269) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
 
+Windows · Capture One 16.9.3.4018 · Both TIFF recipes were tested in a live session. All 24 JPG, WebP and AVIF outputs decoded successfully. [Test details](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1)
+
+Windows · Capture One 16.9.3.4018 · Beide TIFF-Rezepte wurden in einer geöffneten Sitzung getestet. Alle 24 JPG-, WebP- und AVIF-Dateien ließen sich fehlerfrei dekodieren. [Testdetails](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.4.0-beta.1)
+
 Windows QA · Run `windows/test.ps1 -WithUI` after the build to check 16-bit precision, 8/10-bit AVIF, the app and the Capture One plug-in. / Nach dem Build prüft `windows/test.ps1 -WithUI` die 16-Bit-Verarbeitung, 8- und 10-Bit-AVIF, die App und das Plug-in mit Testbildern.
 
 ## License · Lizenz
 
-**English** · The project's own code, including the current development version, is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and share it under these terms. The license does not apply to your photographs. See [NOTICE.txt](NOTICE.txt) for the scope of the license and the source code links.
+**English** · The project's own code, including 1.4.0 Beta 1, is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and share it under these terms. The license does not apply to your photographs. See [NOTICE.txt](NOTICE.txt) for the scope of the license and the source code links.
 
-**Deutsch** · Für den eigenen Code dieses Projekts einschließlich der aktuellen Entwicklungsversion gilt die [GNU General Public License, ausschließlich Version 3](LICENSE) (`GPL-3.0-only`). Du darfst ihn unter diesen Bedingungen nutzen, ändern und weitergeben. Die Lizenz gilt nicht für deine Fotos. [NOTICE.txt](NOTICE.txt) enthält den Geltungsbereich und die Links zum Quellcode.
+**Deutsch** · Für den eigenen Code dieses Projekts einschließlich Version 1.4.0 Beta 1 gilt die [GNU General Public License, ausschließlich Version 3](LICENSE) (`GPL-3.0-only`). Du darfst ihn unter diesen Bedingungen nutzen, ändern und weitergeben. Die Lizenz gilt nicht für deine Fotos. [NOTICE.txt](NOTICE.txt) enthält den Geltungsbereich und die Links zum Quellcode.
 
 ## Credits · Komponenten
 
