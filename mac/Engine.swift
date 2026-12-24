@@ -43,11 +43,11 @@ struct Settings: Codable {
     var formats:[String] { (jpg ? ["jpg"] : []) + (web ? ["webp"] : []) + (avif ? ["avif"] : []) }
     static func formatLabel(_ ext:String)->String {ext=="webp" ? "WebP":ext.uppercased()}
     var title:String { formats.map(Self.formatLabel).joined(separator:" + ") }
-    static func load() -> Settings {
-        defaults.synchronize()
-        if let d=defaults.data(forKey:"options2"), let s=try? JSONDecoder().decode(Self.self,from:d) {return s}
+    static func load(from store:UserDefaults=defaults) -> Settings {
+        store.synchronize()
+        if let d=store.data(forKey:"options2"), let s=try? JSONDecoder().decode(Self.self,from:d) {return s}
         var s=Settings()
-        let old=defaults.integer(forKey:"quality")
+        let old=store.integer(forKey:"quality")
         if (1...100).contains(old){s.jpegQuality=old}
         return s
     }
@@ -59,11 +59,11 @@ struct Settings: Codable {
               (0...3).contains(axis), (0...2).contains(direction)
         else {throw Problem(tr("Bitte Qualität und Zielgröße prüfen.","Check quality and target dimensions."))}
     }
-    func save() throws {
+    func save(to store:UserDefaults=defaults) throws {
         try validate()
-        defaults.set(try JSONEncoder().encode(self),forKey:"options2")
-        defaults.set(jpegQuality,forKey:"quality")
-        defaults.synchronize()
+        store.set(try JSONEncoder().encode(self),forKey:"options2")
+        store.set(jpegQuality,forKey:"quality")
+        store.synchronize()
     }
     func dimensions(_ w:Int,_ h:Int,_ orientation:Int) throws -> (Int,Int) {
         try validate()

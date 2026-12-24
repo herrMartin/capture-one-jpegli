@@ -20,15 +20,24 @@ let menu=CaptureOneMenu(home:home,bundledScript:Bundle.main.resourceURL!.appendi
 
 func manageCaptureOneMenu() {
     let installed=menu.installed
+    let update=menu.updateAvailable
     let options=NSAlert()
     options.messageText=tr("JPEGli im Skripte-Menü von Capture One","JPEGli in Capture One’s Scripts menu")
-    options.informativeText=tr("„JPEGli Export Settings“ öffnet JPEGli zum Bearbeiten der gemeinsamen Exportvorgabe.","“JPEGli Export Settings” opens JPEGli to edit the shared export preset.")
+    options.informativeText=tr("„JPEGli Export Settings“ bearbeitet die gemeinsame Exportvorgabe direkt über das Skripte-Menü.","“JPEGli Export Settings” edits the shared export preset directly from the Scripts menu.")
+    if update {options.addButton(withTitle:tr("Eintrag aktualisieren","Update item"))}
     options.addButton(withTitle:installed ? tr("Eintrag entfernen","Remove item"):tr("Eintrag hinzufügen","Add item"))
     options.addButton(withTitle:tr("Abbrechen","Cancel"))
-    guard options.runModal() == .alertFirstButtonReturn else {return}
+    let selected=options.runModal()
+    guard selected == .alertFirstButtonReturn || (update && selected == .alertSecondButtonReturn) else {return}
     do {
-        if installed {try menu.remove()}
-        else {
+        let message:String
+        if update && selected == .alertFirstButtonReturn {
+            try menu.update()
+            message=tr("Menüeintrag aktualisiert.","Menu item updated.")
+        } else if installed {
+            try menu.remove()
+            message=tr("Menüeintrag entfernt.","Menu item removed.")
+        } else {
             guard Bundle(url:dir.appendingPathComponent("JPEGli.app"))?.bundleIdentifier=="local.c1jpegli.app" else {
                 let info=NSAlert()
                 info.messageText=tr("Bitte zuerst JPEGli installieren.","Install JPEGli first.")
@@ -36,9 +45,10 @@ func manageCaptureOneMenu() {
                 return
             }
             try menu.add()
+            message=tr("Menüeintrag hinzugefügt.","Menu item added.")
         }
         let done=NSAlert()
-        done.messageText=installed ? tr("Menüeintrag entfernt.","Menu item removed."):tr("Menüeintrag hinzugefügt.","Menu item added.")
+        done.messageText=message
         done.informativeText=tr("Wähle in Capture One „Skripte → Skripte aktualisieren“ oder starte Capture One neu.","In Capture One, choose Scripts → Update Scripts or restart Capture One.")
         done.runModal()
     } catch {NSAlert(error:error).runModal()}
@@ -91,7 +101,7 @@ do {
     report.messageText=tr("JPEGli ist installiert.","JPEGli is installed.")
     report.informativeText=both ? tr("Einmal in Capture One ein Rezept mit TIFF (8 oder 16 Bit, sRGB), Unterordner _C1-JPEGli-TIFF und „Öffnen mit → JPEGli Export“ anlegen. Nur temporäre TIFFs in diesem Ordner ablegen.","In Capture One, create an 8-bit or 16-bit sRGB TIFF recipe using the _C1-JPEGli-TIFF subfolder and Open With → JPEGli Export. Only store temporary TIFFs in that folder.") : tr("Wähle im Finder „Dienste → Mit JPEGli exportieren“ oder „Öffnen mit → JPEGli“.","In Finder, choose Services → Export with JPEGli or Open With → JPEGli.")
     report.runModal()
-    if both && !menu.installed {manageCaptureOneMenu()}
+    if both && (!menu.installed || menu.updateAvailable) {manageCaptureOneMenu()}
     NSWorkspace.shared.activateFileViewerSelecting([dir.appendingPathComponent("JPEGli.app")])
 } catch {NSAlert(error:error).runModal();exit(1)}
 

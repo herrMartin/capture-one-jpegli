@@ -6,7 +6,7 @@ bash prepare.sh
 cd build
 export MACOSX_DEPLOYMENT_TARGET=13.0
 old="old/JPEGli Setup.app/Contents/Resources/JPEGli.app/Contents"
-common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h ../Language.swift ../Engine.swift Codec.o webp-build/libwebp.a webp-build/libsharpyuv.a -framework Accelerate)
+common=(-swift-version 5 -parse-as-library -O -whole-module-optimization -import-objc-header ../Codec.h ../Language.swift ../Engine.swift ../Preset.swift Codec.o webp-build/libwebp.a webp-build/libsharpyuv.a -framework Accelerate)
 bundle(){
   local path="$1/Contents" id="$2" name="$3" doctypes="" services=""
   mkdir -p "$path/MacOS" "$path/Resources"
@@ -96,6 +96,8 @@ SWIFT
   swiftc -swift-version 5 -O main.swift -o "$tools/Baseline"
   swiftc "${common[@]}" -D TESTS ../App.swift ../Interface.swift ../Checks.swift -o "$tools/JPEGli"
   codesign --force --deep --sign - Checks.app
+  report=$("$setup/Contents/Resources/JPEGli.app/Contents/MacOS/JPEGli" --preset-read)
+  test "$(printf '%s\n' "$report" | wc -l | tr -d ' ')" = 14
   "$tools/JPEGli"
 fi
 ditto -c -k --keepParent "$setup" JPEGli-Apple-Silicon-1.4.0.zip

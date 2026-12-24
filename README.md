@@ -4,127 +4,107 @@
 
 [English](#english) · [Deutsch](#deutsch) · [Screenshots](#screenshots) · [Build](#build--kompilieren) · [GPLv3](LICENSE)
 
-Export a batch of photos as JPG (JPEGli), WebP, 10-bit AVIF or a combination. Use the app on its own or with Capture One. All image processing stays on your computer.
+Batch export photos as JPG (JPEGli), WebP and AVIF, standalone or with Capture One. Image processing stays on your computer.
 
-Exportiere deine Bilder als JPG (JPEGli), WebP, 10-Bit-AVIF oder in mehreren Formaten gleichzeitig. Die App funktioniert eigenständig und mit Capture One. Deine Bilder bleiben auf deinem Rechner.
+Exportiere Fotos im Stapel als JPG (JPEGli), WebP und AVIF, eigenständig oder mit Capture One. Die Bildverarbeitung bleibt auf deinem Rechner.
+
+## Development · Entwicklung
+
+**1.4.0 Beta 1** is in development on `mac-1.4-test` for Windows and macOS (Apple Silicon). No release has been published for this version.
+
+**1.4.0 Beta 1** befindet sich auf `mac-1.4-test` für Windows und macOS (Apple Silicon) in Entwicklung. Für diese Version gibt es noch kein veröffentlichtes Release.
 
 ## Download · 1.3.0 Beta 1
 
 | System | Download | Release notes · Versionshinweise |
 | --- | --- | --- |
-| Windows x64 | **[Windows · EXE · 24.5 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.3.0-beta.1/JPEGli-Setup-Windows-1.3.0.exe)** | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.3.0-beta.1) |
-| macOS 13+ · Apple Silicon | **[Mac · ZIP · 31.0 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/macos-v1.3.0-beta.1/JPEGli-Apple-Silicon-1.3.0.zip)** | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/macos-v1.3.0-beta.1) |
+| Windows x64 | [Windows · EXE · 24.5 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/windows-v1.3.0-beta.1/JPEGli-Setup-Windows-1.3.0.exe) | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/windows-v1.3.0-beta.1) |
+| macOS 13+ · Apple Silicon | [Mac · ZIP · 31.0 MiB](https://github.com/herrMartin/capture-one-jpegli/releases/download/macos-v1.3.0-beta.1/JPEGli-Apple-Silicon-1.3.0.zip) | [English · Deutsch](https://github.com/herrMartin/capture-one-jpegli/releases/tag/macos-v1.3.0-beta.1) |
 
-**Deutsch** · Neu sind die Wahl der Bittiefe und der Export als 10-Bit-AVIF.
+<details>
+<summary>1.3.0 Beta 1 · Previous release notes / Frühere Versionshinweise</summary>
 
-- **Capture One** · Wähle im TIFF-Exportrezept 8 oder 16 Bit pro Kanal. Unter Windows ergänzt das Setup **JPEGli – sRGB 16 Bit**. Das bisherige Rezept **JPEGli – sRGB** bleibt erhalten und ist ab Werk auf 8 Bit eingestellt. Auf dem Mac wählst du die Bittiefe in deinem eigenen TIFF-Rezept. JPEGli liest die Bittiefe der exportierten Datei automatisch.
-- **Ohne Capture One** · Wähle unter **Verarbeitung** 8 oder 16 Bit pro Kanal und klicke auf **Einstellungen speichern**. Diese Auswahl gilt nur für die App. Bei einer 16-Bit-Quelle bleiben im 16-Bit-Modus die feinen Abstufungen bis zur Übergabe an JPEGli erhalten, auch beim Skalieren und beim gleichzeitigen WebP-Export.
-- **AVIF mit 10 Bit** · Aktiviere **AVIF · 10 Bit** einzeln oder zusammen mit JPG und WebP. Die AVIF-Qualität hat einen eigenen Regler. Für die beste Ausgangsbasis verwende ein 16-Bit-TIFF und 16-Bit-Verarbeitung. Der separate [libavif-Encoder](https://github.com/AOMediaCodec/libavif) erhält die Bilddaten direkt, ohne JPG-Zwischenschritt. Die App prüft die fertige Datei auf 10 Bit und 4:4:4.
+This release introduced processing depth selection and 10-bit AVIF. Capture One uses the TIFF recipe depth. The standalone app offers 8- or 16-bit processing.
 
-[Googles „10+ Bit“ bei JPEGli](https://opensource.googleblog.com/2024/04/introducing-jpegli-new-jpeg-coding-library.html) beziehen sich auf die Präzision im kompatiblen JPEG-Format. Die JPG-Datei bleibt mit 8-Bit-Viewern lesbar. WebP verwendet 8 Bit. Eine 8-Bit-Quelle gewinnt durch eine höhere Einstellung keine verlorenen Tonwerte zurück.
+Diese Version führte die Wahl der Verarbeitungsbittiefe und 10-Bit-AVIF ein. In Capture One gilt die Bittiefe des TIFF-Rezepts. Die App bietet 8- oder 16-Bit-Verarbeitung.
 
-**English** · Choose your processing depth and export 10-bit AVIF.
-
-- **Capture One** · Choose 8 or 16 bits per channel in the TIFF export recipe. Windows Setup adds **JPEGli – sRGB 16 Bit** and preserves **JPEGli – sRGB**, which defaults to 8 bits. On Mac, set the depth in your own TIFF recipe. JPEGli automatically follows the exported TIFF’s depth.
-- **Standalone app** · Choose 8 or 16 bits per channel under **Processing**, then click **Save settings**. This choice applies only to the app. In 16-bit mode, 16-bit sources retain their precision up to the JPEGli encoder, including when resizing or exporting WebP at the same time.
-- **10-bit AVIF** · Enable **AVIF · 10 Bit** on its own or alongside JPG and WebP. AVIF has its own quality slider. Start with a 16-bit TIFF and select 16-bit processing for the most precise input. The separate [libavif encoder](https://github.com/AOMediaCodec/libavif) receives the pixels directly without an intermediate JPG. The app verifies 10-bit depth and 4:4:4 sampling after encoding.
-
-[Google’s “10+ bits” for JPEGli](https://opensource.googleblog.com/2024/04/introducing-jpegli-new-jpeg-coding-library.html) describe precision within the compatible JPEG format. JPG files remain readable in 8-bit viewers. WebP uses 8 bits. A higher setting cannot recover information missing from an 8-bit source.
-
-**Languages** · Choose English or German during setup. Switch at any time using the menu next to GitHub. JPEGli remembers your choice.  
-**Sprachen** · Wähle bei der Installation Deutsch oder Englisch. Über das Menü neben GitHub kannst du jederzeit wechseln. JPEGli merkt sich deine Wahl.
+</details>
 
 ## Screenshots
 
-### Windows
+### Windows · 1.4.0 Beta 1
 
-<img src="Windows.png" alt="JPEGli on Windows with all output formats enabled and width set to 1080 pixels / JPEGli unter Windows mit allen Ausgabeformaten und 1080 Pixel Breite" width="820">
+<img src="Windows.png" alt="JPEGli on Windows with JPG, WebP and AVIF and longest edge set to 2880 px" width="820">
 
-### macOS · 1.2.1
+### macOS · Apple Silicon
 
-<img src="Mac.png" alt="JPEGli on Apple Silicon with separate JPG and WebP quality controls / JPEGli auf dem Mac mit getrennten Reglern für JPG und WebP" width="820">
+<img src="Mac.png" alt="JPEGli on macOS Apple Silicon" width="820">
 
 ## English
 
 ### Install
 
-Close JPEGli and Capture One before updating. Run the Windows EXE or extract the Mac ZIP and open **JPEGli Setup**. Choose **App only** or **App + Capture One**. Both install the standalone app for your account. You do not need XnView or Capture One to use it.
-
-The Windows beta is unsigned. The Mac apps are ad hoc signed and have not been notarized by Apple. Your operating system may block the launch.
+Close JPEGli and Capture One before updating. Run the Windows EXE or extract the Mac ZIP and open **JPEGli Setup**. Choose **App only** or **App + Capture One**. The Windows beta is unsigned and the Mac apps are ad hoc signed without Apple notarization. Your system may block launch.
 
 ### Export a batch
 
-1. **Pick the output.** Select any combination of JPG, WebP and 10-bit AVIF. AVIF quality defaults to 80 on a scale of 0 to 100. JPG quality ranges from 1 to 100. WebP quality ranges from 0 to 100. For lossless WebP, select **Lossless**. Quality 100 alone is still lossy.
-2. **Resize if needed.** Set width or height in pixels. The other dimension follows the aspect ratio. At 1,080 px wide, a 3,000 × 2,000 photo becomes 1,080 × 720. **Reduce only** leaves smaller images alone. Lanczos-3 runs once for all formats. Optional gamma correction uses the sRGB transfer curve.
-3. **Choose a destination.** Save copies next to the original or in a custom folder. Add a filename suffix such as `-web` or switch it off. If a name is taken, JPEGli numbers the copies together.
-4. **Select files.** Drop JPG, TIFF, PNG or WebP files into the empty app to start immediately, or use one of the options below to review your selection first.
-5. **Save settings** to reuse the formats, quality and resize options in the app and Capture One. Permission to replace originals is never saved.
+1. Select JPG, WebP and AVIF as needed. Adjust each quality setting. For lossless WebP, select **Lossless WebP**. AVIF always uses 8 bits for 8-bit sources. For higher-bit-depth sources, choose 8 or 10 bits independently of standalone processing precision.
+2. Enable resizing and select width, height, longest or shortest edge. The other dimension follows proportionally. Enter a value or choose 1080, 1440, 1920, 2048, 2560, 2880, 3840, 5120, 6144, 7680 or 8192 px. The adjustable slider maximum grows when needed. With resizing off, dimensions stay unchanged.
+3. Choose a destination and optionally group outputs into JPG, WebP and AVIF subfolders. Grouping is unavailable when replacing originals.
+4. Add images with the button or drag files into the window. You can add more before starting export. Select **Save preset** to reuse formats, quality, size and folder grouping. Exporting alone leaves the saved preset unchanged.
 
-| Where | Open a selection |
-| --- | --- |
-| Windows Explorer | Right-click → **Show more options → Export with JPEGli** |
-| Mac Finder | **Services → Export with JPEGli** or **Open With → JPEGli**. The service label follows the macOS language. |
-| Mac keyboard | **⌘O** opens the file picker. **⌘S** saves settings. |
+In Windows Explorer, use **Show more options → Export with JPEGli**. On Mac, use **Services → Export with JPEGli** or **Open With → JPEGli**. The interface offers scalable text, hover help and English or German. Use **Settings** for processing depth and other app options.
 
-**Protect your originals.** Start with copies. Replacing an original requires confirmation. JPEGli verifies every requested output for that image before moving the original or its backup to the Trash or Recycle Bin. Recovery depends on the system. Resizing and conversion can discard layers, detail and bit depth. WebP retains transparency. JPEG uses a white background. Lossless WebP applies to the converted 8-bit pixels.
+[JPEGli’s “10+ bits”](https://opensource.googleblog.com/2024/04/introducing-jpegli-new-jpeg-coding-library.html) refer to precision in a compatible JPEG. AVIF uses a separate encoder. WebP uses 8-bit channels.
 
-Use individual RGB images. Multi-page TIFFs and animations are unsupported. The limit is 160 MP per image and 16,383 pixels per side for WebP and AVIF output. Metadata including GPS coordinates and ICC profiles can be copied where supported. Check metadata before sharing. Local logs can contain filenames or paths.
+**Protect your originals.** Start with copies. Replacing originals requires confirmation and verification of outputs. Recovery from the Recycle Bin or Trash depends on system settings. Conversion and resizing can discard layers, detail and bit depth. JPG uses a white background for transparency. Lossless WebP applies to converted 8-bit pixels.
+
+Use individual RGB images. Multi-page TIFFs and animations are unsupported. The limit is 160 MP per image and 16,383 pixels per side for WebP and AVIF. Supported metadata may include GPS coordinates and ICC profiles. Check metadata before sharing. Local logs may contain filenames or paths.
 
 ### Capture One
 
-**Final output quality** · Open JPEGli, enable the output formats, adjust the sliders and click **Save settings**. JPG supports 1–100, WebP and AVIF support 0–100. Select **Lossless** separately for lossless WebP. The saved settings apply to all JPEGli recipes. Each recipe controls the temporary TIFF depth.
+On Windows, open **Preferences → Plugins → JPEGli Export** to adjust export settings directly. On macOS, Setup can install an optional AppleScript. In Capture One choose **Scripts → Update Scripts** or restart Capture One, then open **Scripts → JPEGli Export Settings**. This optional menu edits the shared preset directly, including formats, quality, AVIF depth, output folders and resizing. Choose **Open JPEGli** for the full app.
 
-On Windows, you can also open [Edit → Preferences → Plugins](https://support.captureone.com/hc/en-us/articles/360002659898-Changing-plugin-settings) and select **JPEGli Export**. Enter the JPG quality directly or click **Set JPG, WebP, AVIF and size** to open the app.
+Capture One first creates a temporary lossless TIFF. Set the TIFF recipe to 8 or 16 bits per channel for the desired input precision. Reserve `_C1-JPEGli-TIFF` for these files. After verification, outputs are placed one level above it and the temporary TIFF is removed. Check the folder if an export fails. Manual destination and suffix settings do not apply.
 
-**Capture One first creates a temporary lossless TIFF.** Reserve the `_C1-JPEGli-TIFF` subfolder for these files only. After verification, the app places the chosen outputs one level above it and removes the temporary TIFF. Check this folder if an export fails. Manual destination and suffix settings do not apply here.
-
-- **Windows** · The plug-in expects Capture One 16.9 in its default location and the Recipes165 directory. Launch Capture One once before installing. Choose **JPEGli – sRGB** or **JPEGli – sRGB 16 Bit** and leave its format, subfolder and Open With settings unchanged.
-- **Mac** · Create a flattened 8-bit or 16-bit sRGB TIFF recipe, set the subfolder to `_C1-JPEGli-TIFF` and choose **Open With → JPEGli Export**. Use **JPEGli** for manual batches.
+On Windows, launch Capture One once before installation. The plug-in expects Capture One 16.9 in its default location and the Recipes165 directory. Choose **JPEGli – sRGB** or **JPEGli – sRGB 16 Bit** and leave format, subfolder and Open With unchanged. On Mac, create a flattened sRGB TIFF recipe with the same subfolder and **Open With → JPEGli Export**.
 
 ### Remove
 
-On Windows, run the installer again and choose **Uninstall**. Back up any changes to the JPEGli recipes first. Explorer may retain a loaded extension file after removal. On Mac, move both installed apps from your user Applications folder to the Trash and remove your custom recipe.
+On Windows, run Setup and choose **Uninstall**. Back up recipe changes first. Explorer may retain a loaded extension file. On Mac, move both installed apps to the Trash and remove your custom recipe and optional Capture One script.
 
 ## Deutsch
 
 ### Installieren
 
-Schließe JPEGli und Capture One vor dem Update. Öffne unter Windows die EXE. Entpacke auf dem Mac das ZIP und öffne **JPEGli Setup**. Wähle **Nur App** oder **App + Capture One**. Beide Varianten installieren die eigenständige App für dein Benutzerkonto. Du brauchst dafür weder XnView noch Capture One.
-
-Die Windows-Beta ist unsigniert. Die Mac-Apps sind ad hoc signiert und nicht von Apple notarisiert. Dein Betriebssystem kann den Start blockieren.
+Schließe JPEGli und Capture One vor dem Update. Öffne unter Windows die EXE. Entpacke auf dem Mac das ZIP und öffne **JPEGli Setup**. Wähle **Nur App** oder **App + Capture One**. Die Windows-Beta ist unsigniert. Die Mac-Apps sind ad hoc signiert und nicht von Apple notarisiert. Dein System kann den Start blockieren.
 
 ### Bilder im Stapel exportieren
 
-1. **Ausgabe wählen.** Kombiniere JPG, WebP und 10-Bit-AVIF nach Bedarf. Die AVIF-Qualität startet bei 80 von 100. Für JPG reicht die Qualität von 1 bis 100, für WebP von 0 bis 100. Für verlustfreies WebP aktiviere **Verlustfrei**. Qualität 100 allein bleibt verlustbehaftet.
-2. **Größe bei Bedarf ändern.** Lege die Breite oder Höhe in Pixeln fest. Die andere Seite passt sich proportional an. Aus 3.000 × 2.000 Pixeln werden bei 1.080 Pixel Breite 1.080 × 720 Pixel. **Nur verkleinern** lässt kleinere Bilder unverändert. Lanczos-3 skaliert einmal für alle Formate. Die optionale Gammakorrektur nutzt die sRGB-Kennlinie.
-3. **Speicherort auswählen.** Speichere Kopien neben dem Original oder in einem eigenen Ordner. Wähle einen Namenszusatz wie `-web` oder schalte ihn ab. Ist der Name belegt, nummeriert JPEGli alle Ausgaben gemeinsam.
-4. **Bilder auswählen.** Ziehe JPG, TIFF, PNG oder WebP in die leere App, um direkt zu starten. Wenn du die Auswahl vorher prüfen möchtest, verwende das Kontextmenü.
-5. Klicke auf **Einstellungen speichern**, um Formate, Qualität und Bildgröße für die App und Capture One zu übernehmen. Die Erlaubnis zum Ersetzen von Originalen wird nie gespeichert.
+Im Windows-Explorer findest du den Einstieg unter **Weitere Optionen anzeigen → Mit JPEGli exportieren**. Im Finder kannst du **Dienste → Mit JPEGli exportieren** oder **Öffnen mit → JPEGli** verwenden.
 
-| Wo | Auswahl öffnen |
-| --- | --- |
-| Windows-Explorer | Rechtsklick → **Weitere Optionen anzeigen → Mit JPEGli exportieren** |
-| Mac-Finder | **Dienste → Mit JPEGli exportieren** oder **Öffnen mit → JPEGli**. Der Dienst folgt der macOS-Sprache. |
-| Mac-Tastatur | **⌘O** öffnet die Bildauswahl. **⌘S** speichert Einstellungen. |
+1. Wähle JPG, WebP und AVIF und stelle die Qualität ein. Für verlustfreies WebP aktiviere **WebP verlustfrei**. 8-Bit-Quellen ergeben immer 8-Bit-AVIF. Für Quellen mit höherer Bittiefe wählst du 8 oder 10 Bit unabhängig von der Verarbeitungspräzision der App.
+2. Aktiviere die Skalierung und wähle Breite, Höhe, längste oder kürzeste Kante. Die andere Dimension passt sich proportional an. Gib einen Wert ein oder nutze 1080, 1440, 1920, 2048, 2560, 2880, 3840, 5120, 6144, 7680 oder 8192 px. Das einstellbare Reglermaximum wächst bei Bedarf mit. Ohne Skalierung bleibt die Originalgröße erhalten.
+3. Wähle den Speicherort und bei Bedarf getrennte Unterordner für JPG, WebP und AVIF. Beim Ersetzen von Originalen ist die Sortierung deaktiviert.
+4. Füge Bilder per Schaltfläche oder Drag-and-drop hinzu. Vor dem Export kannst du weitere Bilder hinzufügen. **Vorgabe speichern** merkt sich Formate, Qualität, Größe und Ordnersortierung. Der Export allein ändert die gespeicherte Vorgabe nicht.
 
-**Originale schützen.** Teste zuerst mit Kopien. Das Ersetzen erfordert eine Bestätigung. JPEGli prüft alle gewünschten Ausgaben pro Bild, bevor das Original oder seine Sicherung in den Papierkorb wandert. Die Wiederherstellung hängt vom System ab. Skalierung und Konvertierung können Ebenen, Details und Bittiefe kosten. WebP behält Transparenz, JPG hinterlegt sie weiß. Verlustfreies WebP bezieht sich auf das umgewandelte 8-Bit-Bild.
+Die Oberfläche bietet skalierbare Schrift, Hover-Hilfe und Deutsch oder Englisch. Unter **Einstellungen** findest du die Verarbeitungsbittiefe und weitere App-Optionen.
 
-Verwende einzelne RGB-Bilder. Mehrseitige TIFFs und Animationen werden nicht unterstützt. Die Grenze liegt bei 160 MP pro Bild und für WebP und AVIF bei 16.383 Pixeln je Seite. Metadaten einschließlich GPS-Koordinaten und ICC-Profile können übernommen werden, soweit das Format dies erlaubt. Prüfe vor dem Teilen die Metadaten. Lokale Protokolle können Dateinamen oder Pfade enthalten.
+**Schütze deine Originale.** Teste zuerst mit Kopien. Das Ersetzen erfordert eine Bestätigung und die Prüfung der Ausgaben. Die Wiederherstellung aus dem Papierkorb hängt vom System ab. Konvertierung und Skalierung können Ebenen, Details und Bittiefe kosten. JPG hinterlegt Transparenz weiß. Verlustfreies WebP bezieht sich auf die umgewandelten 8-Bit-Pixel.
 
-### Capture One unter Windows und macOS
+Verwende einzelne RGB-Bilder. Mehrseitige TIFFs und Animationen werden nicht unterstützt. Die Grenze liegt bei 160 MP pro Bild und für WebP und AVIF bei 16.383 Pixeln je Seite. Metadaten können GPS-Koordinaten und ICC-Profile enthalten. Prüfe sie vor dem Teilen. Lokale Protokolle können Dateinamen oder Pfade enthalten.
 
-**Qualität der fertigen Dateien** · Öffne JPEGli, aktiviere die Ausgabeformate, stelle die Regler ein und klicke auf **Einstellungen speichern**. Bei JPG wählst du 1–100, bei WebP und AVIF 0–100. Für verlustfreies WebP gibt es das separate Häkchen **Verlustfrei**. Die gespeicherten Werte gelten für alle JPEGli-Rezepte. Die Bittiefe des temporären TIFFs bestimmst du pro Rezept.
+### Capture One
 
-Unter Windows kannst du auch in Capture One unter [Bearbeiten → Voreinstellungen → Plug-ins](https://support.captureone.com/hc/en-us/articles/360002659898-Changing-plugin-settings) **JPEGli Export** auswählen. Gib die JPG-Qualität dort direkt ein oder öffne die App über **JPG, WebP, AVIF und Größe einstellen**.
+Öffne unter Windows **Voreinstellungen → Plug-ins → JPEGli Export**, um die Exporteinstellungen direkt zu ändern. Auf dem Mac kann Setup ein optionales AppleScript installieren. Wähle in Capture One **Skripte → Skripte aktualisieren** oder starte Capture One neu. Unter **Skripte → JPEGli Export Settings** bearbeitest du die gemeinsame Vorgabe direkt über Dialoge. Dort stellst du unter anderem Formate, Qualität, AVIF-Bittiefe, Formatordner und Bildgröße ein. **JPEGli öffnen** führt zur vollständigen App.
 
-**Capture One schreibt zuerst ein temporäres, verlustfreies TIFF.** Reserviere den Unterordner `_C1-JPEGli-TIFF` ausschließlich für diese Dateien. Nach der Prüfung liegen die Ausgaben eine Ebene darüber und die App entfernt das temporäre TIFF. Prüfe bei Fehlern den Unterordner. Die manuellen Ordner- und Namensoptionen gelten hier nicht.
+Capture One schreibt zuerst ein temporäres, verlustfreies TIFF. Die Bittiefe des TIFF-Rezepts bestimmt mit 8 oder 16 Bit pro Kanal die Eingabepräzision. Reserviere `_C1-JPEGli-TIFF` für diese Dateien. Nach der Prüfung liegen die Ausgaben eine Ebene darüber und das temporäre TIFF wird entfernt. Prüfe bei Fehlern den Unterordner. Manuelle Ordner- und Namensoptionen gelten hier nicht.
 
-- **Windows** · Das Plug-in erwartet Capture One 16.9 im Standardpfad und den Rezeptordner Recipes165. Starte Capture One vor der Installation einmal. Wähle **JPEGli – sRGB** oder **JPEGli – sRGB 16 Bit**. Lass Format, Unterordner und „Öffnen mit“ unverändert.
-- **Mac** · Erstelle ein TIFF-Rezept mit 8 oder 16 Bit, sRGB und ohne Ebenen. Wähle den Unterordner `_C1-JPEGli-TIFF` und **Öffnen mit → JPEGli Export**. Für manuelle Stapel verwendest du **JPEGli**.
+Starte Capture One unter Windows vor der Installation einmal. Das Plug-in erwartet Capture One 16.9 im Standardpfad und den Rezeptordner Recipes165. Wähle **JPEGli – sRGB** oder **JPEGli – sRGB 16 Bit**. Lass Format, Unterordner und „Öffnen mit“ unverändert. Erstelle auf dem Mac ein TIFF-Rezept mit sRGB und ohne Ebenen, demselben Unterordner und **Öffnen mit → JPEGli Export**.
 
 ### Deinstallieren
 
-Öffne unter Windows den Installer erneut und wähle **Deinstallieren**. Sichere vorher eigene Änderungen an den JPEGli-Rezepten. Eine im Explorer geladene Erweiterungsdatei kann nach der Deinstallation zurückbleiben. Verschiebe auf dem Mac beide installierten Apps aus deinem Programme-Ordner in den Papierkorb und entferne dein eigenes Rezept.
+Öffne unter Windows Setup und wähle **Deinstallieren**. Sichere eigene Rezeptänderungen vorher. Eine geladene Explorer-Erweiterungsdatei kann zurückbleiben. Verschiebe auf dem Mac beide Apps in den Papierkorb und entferne dein Rezept sowie das optionale Capture-One-Skript.
 
 ## Build · Kompilieren
 
@@ -133,15 +113,15 @@ Unter Windows kannst du auch in Capture One unter [Bearbeiten → Voreinstellung
 | [Windows](windows/) | Run `windows/build.ps1` with .NET Framework 4.8, 7-Zip with Zstandard, Zig 0.14.1 and the local Capture One plug-in SDK. The SDK is never distributed. | Starte `windows/build.ps1` mit .NET Framework 4.8, 7-Zip mit Zstandard, Zig 0.14.1 und dem lokalen Capture-One-Plug-in-SDK. Das SDK wird nicht mitgeliefert. |
 | [Mac](mac/) | Run `RUN_TESTS=1 bash mac/build.sh` on Apple Silicon with Xcode tools, CMake, Git and system Perl. The build checks the pinned 1.1.0 package for cjpegli and ExifTool and builds libwebp from source. | Starte `RUN_TESTS=1 bash mac/build.sh` auf Apple Silicon mit Xcode-Werkzeugen, CMake, Git und System-Perl. Der Build prüft das festgelegte 1.1.0-Paket für cjpegli und ExifTool und kompiliert libwebp aus dem Quellcode. |
 
-[Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51314244291) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
+[Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/workflows/mac.yml?query=branch%3Amac-1.4-test) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
 
-Windows QA · Run `windows/test.ps1` after the build to check 16-bit precision, 10-bit AVIF and the Capture One action. / Nach dem Build prüft `windows/test.ps1` die 16-Bit-Verarbeitung, die AVIF-Ausgabe und die Plug-in-Aktion mit Testbildern.
+Windows QA · Run `windows/test.ps1 -WithUI` after the build to check 16-bit precision, 8/10-bit AVIF, the app and the Capture One plug-in. / Nach dem Build prüft `windows/test.ps1 -WithUI` die 16-Bit-Verarbeitung, 8- und 10-Bit-AVIF, die App und das Plug-in mit Testbildern.
 
 ## License · Lizenz
 
-**English** · The project's own code, including version 1.3.0 Beta 1, is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and share it under these terms. The license does not apply to your photographs. See [NOTICE.txt](NOTICE.txt) for the scope of the license and the source code links.
+**English** · The project's own code, including the current development version, is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify and share it under these terms. The license does not apply to your photographs. See [NOTICE.txt](NOTICE.txt) for the scope of the license and the source code links.
 
-**Deutsch** · Für den eigenen Code dieses Projekts einschließlich Version 1.3.0 Beta 1 gilt die [GNU General Public License, ausschließlich Version 3](LICENSE) (`GPL-3.0-only`). Du darfst ihn unter diesen Bedingungen nutzen, ändern und weitergeben. Die Lizenz gilt nicht für deine Fotos. [NOTICE.txt](NOTICE.txt) enthält den Geltungsbereich und die Links zum Quellcode.
+**Deutsch** · Für den eigenen Code dieses Projekts einschließlich der aktuellen Entwicklungsversion gilt die [GNU General Public License, ausschließlich Version 3](LICENSE) (`GPL-3.0-only`). Du darfst ihn unter diesen Bedingungen nutzen, ändern und weitergeben. Die Lizenz gilt nicht für deine Fotos. [NOTICE.txt](NOTICE.txt) enthält den Geltungsbereich und die Links zum Quellcode.
 
 ## Credits · Komponenten
 

@@ -39,6 +39,29 @@ func makeImage(_ path:URL,_ w:Int,_ h:Int,_ type:UTType) throws {
         }
     }
     @MainActor static func run() throws {
+        let testSuite="local.c1jpegli.qa."+UUID().uuidString
+        let testStore=UserDefaults(suiteName:testSuite)!
+        defer {testStore.removePersistentDomain(forName:testSuite)}
+        testStore.set("de",forKey:"language")
+        var savedPreset=Settings()
+        savedPreset.bits=8;savedPreset.avifQuality=71
+        try savedPreset.save(to:testStore)
+        for (key,value) in [("formats","7"),("avifDepth","8"),("webQuality","67"),("axis","2"),
+                            ("size","933"),("resize","1"),("direction","2"),("gamma","1"),("formatFolders","1"),
+                            ("lossless","1"),("sliderLimit","500"),("jpegQuality","96")] {
+            try expect(PresetCommand.run(["--preset-set",key,value],store:testStore)==0,"write script setting "+key)
+        }
+        let scriptPreset=Settings.load(from:testStore)
+        let readBack=PresetCommand.report(scriptPreset,english:false)
+        try expect(readBack=="de\n7\n96\n67\n1\n71\n8\n1\n2\n933\n2\n1\n1\n500","script preset round trip")
+        try expect(scriptPreset.bits==8 && testStore.string(forKey:"language")=="de","script preserves unrelated settings")
+        try expect(PresetCommand.run(["/tmp/--preset-set","size","5"],store:testStore)==nil,"file paths are not preset commands")
+        for (key,value) in [("formats","0"),("gamma","2"),("size","0"),("jpegQuality","101"),("precision","8"),("avifDepth","10; open")] {
+            var rejected=false
+            do {_=try PresetCommand.updated(scriptPreset,key,value)} catch {rejected=true}
+            try expect(rejected,"script rejects invalid "+key)
+        }
+        print("QA Capture One Scripts menu preset validation and isolated round trip OK")
         let root=fm.temporaryDirectory.appendingPathComponent("JPEGli-QA-"+UUID().uuidString)
         try fm.createDirectory(at:root,withIntermediateDirectories:false)
         defer {try? fm.removeItem(at:root)}

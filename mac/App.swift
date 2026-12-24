@@ -246,6 +246,7 @@ final class Delegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
 #if !TESTS
 @main struct JPEGliApp {
     static func main(){
+        if let status=PresetCommand.run(Array(CommandLine.arguments.dropFirst())) {exit(status)}
         signal(SIGPIPE,SIG_IGN)
         let app=NSApplication.shared
         let delegate=Delegate()
