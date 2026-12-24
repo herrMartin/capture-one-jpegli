@@ -36,9 +36,9 @@ Diese Version führte die Wahl der Verarbeitungsbittiefe und 10-Bit-AVIF ein. In
 
 <img src="Windows.png" alt="JPEGli on Windows with JPG, WebP and AVIF and longest edge set to 2880 px" width="820">
 
-### macOS · Apple Silicon
+### macOS · Apple Silicon · 1.4.0 Beta 1
 
-<img src="Mac.png" alt="JPEGli on macOS Apple Silicon" width="820">
+<img src="Mac.png" alt="JPEGli on macOS with 24 photos queued, separate format folders and a target height of 2880 px" width="820">
 
 ## English
 
@@ -53,7 +53,9 @@ Close JPEGli and Capture One before updating. Run the Windows EXE or extract the
 3. Choose a destination and optionally group outputs into JPG, WebP and AVIF subfolders. Grouping is unavailable when replacing originals.
 4. Add images with the button or drag files into the window. You can add more before starting export. Select **Save preset** to reuse formats, quality, size and folder grouping. Exporting alone leaves the saved preset unchanged.
 
-In Windows Explorer, use **Show more options → Export with JPEGli**. On Mac, use **Services → Export with JPEGli** or **Open With → JPEGli**. The interface offers scalable text, hover help and English or German. Use **Settings** for processing depth and other app options.
+In Windows Explorer, use **Show more options → Export with JPEGli**. On Mac, use **Services → Export with JPEGli** or **Open With → JPEGli**. The interface offers scalable text, hover help and English or German. The gear menu contains processing depth and more options.
+
+**Slider range.** Set **Slider max** next to the slider on Windows, or **Settings → Slider upper limit** on Mac. With a preferred maximum of 3840 px, entering 12017 px extends the available range. The original maximum returns when you select a smaller value. The export still respects the limits of each format.
 
 [JPEGli’s “10+ bits”](https://opensource.googleblog.com/2024/04/introducing-jpegli-new-jpeg-coding-library.html) refer to precision in a compatible JPEG. AVIF uses a separate encoder. WebP uses 8-bit channels.
 
@@ -63,7 +65,7 @@ Use individual RGB images. Multi-page TIFFs and animations are unsupported. The 
 
 ### Capture One
 
-On Windows, open **Preferences → Plugins → JPEGli Export** to adjust export settings directly. On macOS, Setup can install an optional AppleScript. In Capture One choose **Scripts → Update Scripts** or restart Capture One, then open **Scripts → JPEGli Export Settings**. This optional menu edits the shared preset directly, including formats, quality, AVIF depth, output folders and resizing. Choose **Open JPEGli** for the full app.
+On Windows, open **Edit → Preferences → Plugins → JPEGli Export**. Set output formats, JPG quality (1–100), WebP and AVIF quality (0–100), lossless WebP, AVIF bit depth, resizing and format folders here. Presets are shared across recipes. On macOS, Setup can install an optional AppleScript. In Capture One choose **Scripts → Update Scripts** or restart Capture One, then open **Scripts → JPEGli Export Settings**. This optional menu edits the shared preset directly, including formats, quality, AVIF depth, output folders and resizing. Choose **Open JPEGli** for the full app.
 
 Capture One first creates a temporary lossless TIFF. Set the TIFF recipe to 8 or 16 bits per channel for the desired input precision. Reserve `_C1-JPEGli-TIFF` for these files. After verification, outputs are placed one level above it and the temporary TIFF is removed. Check the folder if an export fails. Manual destination and suffix settings do not apply.
 
@@ -88,7 +90,11 @@ Im Windows-Explorer findest du den Einstieg unter **Weitere Optionen anzeigen �
 3. Wähle den Speicherort und bei Bedarf getrennte Unterordner für JPG, WebP und AVIF. Beim Ersetzen von Originalen ist die Sortierung deaktiviert.
 4. Füge Bilder per Schaltfläche oder Drag-and-drop hinzu. Vor dem Export kannst du weitere Bilder hinzufügen. **Vorgabe speichern** merkt sich Formate, Qualität, Größe und Ordnersortierung. Der Export allein ändert die gespeicherte Vorgabe nicht.
 
-Die Oberfläche bietet skalierbare Schrift, Hover-Hilfe und Deutsch oder Englisch. Unter **Einstellungen** findest du die Verarbeitungsbittiefe und weitere App-Optionen.
+Schrift und Bedienelemente lassen sich gemeinsam vergrößern. Halte den Mauszeiger über eine Option, um ihre Erklärung auf Deutsch oder Englisch zu lesen. Das Zahnrad öffnet die Einstellungen für die Verarbeitung.
+
+**Reglerbereich.** Unter Windows findest du **Regler-Max.** direkt am Regler, auf dem Mac **Schieber-Obergrenze** unter dem Zahnrad. Bei einem bevorzugten Maximum von 3840 px kannst du beispielsweise 12017 px direkt eingeben. Der Regler wächst mit und kehrt bei einem kleineren Zielmaß zum bevorzugten Bereich zurück. Die technischen Formatgrenzen gelten weiterhin.
+
+[Googles Angabe „10+ Bit“ zu JPEGli](https://opensource.googleblog.com/2024/04/introducing-jpegli-new-jpeg-coding-library.html) bezieht sich auf die Präzision im kompatiblen JPG. AVIF wird mit einem eigenen Encoder erzeugt. WebP nutzt 8 Bit pro Kanal.
 
 **Schütze deine Originale.** Teste zuerst mit Kopien. Das Ersetzen erfordert eine Bestätigung und die Prüfung der Ausgaben. Die Wiederherstellung aus dem Papierkorb hängt vom System ab. Konvertierung und Skalierung können Ebenen, Details und Bittiefe kosten. JPG hinterlegt Transparenz weiß. Verlustfreies WebP bezieht sich auf die umgewandelten 8-Bit-Pixel.
 
@@ -96,7 +102,7 @@ Verwende einzelne RGB-Bilder. Mehrseitige TIFFs und Animationen werden nicht unt
 
 ### Capture One
 
-Öffne unter Windows **Voreinstellungen → Plug-ins → JPEGli Export**, um die Exporteinstellungen direkt zu ändern. Auf dem Mac kann Setup ein optionales AppleScript installieren. Wähle in Capture One **Skripte → Skripte aktualisieren** oder starte Capture One neu. Unter **Skripte → JPEGli Export Settings** bearbeitest du die gemeinsame Vorgabe direkt über Dialoge. Dort stellst du unter anderem Formate, Qualität, AVIF-Bittiefe, Formatordner und Bildgröße ein. **JPEGli öffnen** führt zur vollständigen App.
+Öffne unter Windows **Bearbeiten → Voreinstellungen → Plug-ins → JPEGli Export**. Dort wählst du die Formate, JPG-Qualität (1–100), WebP- und AVIF-Qualität (0–100), verlustfreies WebP, AVIF-Bittiefe, Bildgröße und Formatordner. Die Vorgabe gilt für alle JPEGli-Rezepte. Auf dem Mac kann Setup ein optionales AppleScript installieren. Wähle in Capture One **Skripte → Skripte aktualisieren** oder starte Capture One neu. Unter **Skripte → JPEGli Export Settings** bearbeitest du die gemeinsame Vorgabe direkt über Dialoge. Dort stellst du unter anderem Formate, Qualität, AVIF-Bittiefe, Formatordner und Bildgröße ein. **JPEGli öffnen** führt zur vollständigen App.
 
 Capture One schreibt zuerst ein temporäres, verlustfreies TIFF. Die Bittiefe des TIFF-Rezepts bestimmt mit 8 oder 16 Bit pro Kanal die Eingabepräzision. Reserviere `_C1-JPEGli-TIFF` für diese Dateien. Nach der Prüfung liegen die Ausgaben eine Ebene darüber und das temporäre TIFF wird entfernt. Prüfe bei Fehlern den Unterordner. Manuelle Ordner- und Namensoptionen gelten hier nicht.
 
@@ -113,7 +119,7 @@ Starte Capture One unter Windows vor der Installation einmal. Das Plug-in erwart
 | [Windows](windows/) | Run `windows/build.ps1` with .NET Framework 4.8, 7-Zip with Zstandard, Zig 0.14.1 and the local Capture One plug-in SDK. The SDK is never distributed. | Starte `windows/build.ps1` mit .NET Framework 4.8, 7-Zip mit Zstandard, Zig 0.14.1 und dem lokalen Capture-One-Plug-in-SDK. Das SDK wird nicht mitgeliefert. |
 | [Mac](mac/) | Run `RUN_TESTS=1 bash mac/build.sh` on Apple Silicon with Xcode tools, CMake, Git and system Perl. The build checks the pinned 1.1.0 package for cjpegli and ExifTool and builds libwebp from source. | Starte `RUN_TESTS=1 bash mac/build.sh` auf Apple Silicon mit Xcode-Werkzeugen, CMake, Git und System-Perl. Der Build prüft das festgelegte 1.1.0-Paket für cjpegli und ExifTool und kompiliert libwebp aus dem Quellcode. |
 
-[Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/workflows/mac.yml?query=branch%3Amac-1.4-test) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
+[Apple Silicon tests · Mac-Tests](https://github.com/herrMartin/capture-one-jpegli/actions/runs/51637002269) · Synthetic images and simulated Capture One exports. / Synthetische Bilder und simulierte Capture-One-Exporte.
 
 Windows QA · Run `windows/test.ps1 -WithUI` after the build to check 16-bit precision, 8/10-bit AVIF, the app and the Capture One plug-in. / Nach dem Build prüft `windows/test.ps1 -WithUI` die 16-Bit-Verarbeitung, 8- und 10-Bit-AVIF, die App und das Plug-in mit Testbildern.
 
