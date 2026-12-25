@@ -1,4 +1,4 @@
-<img src="Icon.png" alt="JPEGli" width="82">
+<img src="JPEGli-Header.png" alt="JPEGli · Windows + macOS · JPG, WebP, AVIF" width="100%">
 
 # JPEGli · Windows & macOS
 
